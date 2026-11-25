@@ -10,7 +10,7 @@ import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './i
 import { type DayResult, storage } from '../storage';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
-import { Dock, Hud } from './Hud';
+import { Dock, Hint, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
@@ -102,7 +102,7 @@ export function App() {
   });
 
   return (
-    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-2.5 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
+    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-2 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
       <header class="flex w-full items-center justify-between">
         <button
           type="button"
@@ -152,7 +152,12 @@ export function App() {
 
       <Show
         when={game.finished()}
-        fallback={<Dock game={game} />}
+        fallback={
+          <>
+            <Hint game={game} />
+            <Dock game={game} />
+          </>
+        }
       >
         <div class="flex w-full flex-col gap-3">
           <p class="text-center text-sm text-mist">

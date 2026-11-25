@@ -84,6 +84,7 @@ body {
   background: var(--color-board);
   border-radius: 10px;
   position: relative;
+  touch-action: none;
 }
 
 .cell {
@@ -306,6 +307,15 @@ body {
   --face: #5bb84f;
   --edge: #2c6b25;
   --ink: #0b1a0a;
+}
+
+.push[data-tone='item'] {
+  --face: #41558a;
+  --edge: #222d4d;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 4px 0 var(--edge),
+    0 7px 14px -4px rgb(0 0 0 / 0.55);
 }
 
 .push[data-tone='corn'] {

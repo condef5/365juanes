@@ -7,7 +7,9 @@ import {
   eaten,
   type GameState,
   type Item,
+  ITEM_TURNS,
   type Orientation,
+  pieceFits,
   puzzleFor,
   type Turn,
 } from '../engine/game';
@@ -32,6 +34,14 @@ export function createDailyGame(
   const [clearing, setClearing] = createSignal<Turn | null>(null);
   const [rejected, setRejected] = createSignal<readonly number[]>([]);
   const [lockNudge, setLockNudge] = createSignal(false);
+  const [flash, setFlash] = createSignal<string | null>(null);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function say(message: string) {
+    clearTimeout(flashTimer);
+    setFlash(message);
+    flashTimer = setTimeout(() => setFlash(null), 2800);
+  }
 
   const summary = createMemo(() => summarize(puzzle, dayPlay()));
   const state = createMemo(() => summary().current);
@@ -96,6 +106,7 @@ export function createDailyGame(
     if (!canRotate()) {
       setLockNudge(true);
       setTimeout(() => setLockNudge(false), 400);
+      say('Esta ficha no gira: usa el ítem Giro');
       return;
     }
     click('rotate');
@@ -105,6 +116,11 @@ export function createDailyGame(
   function activate(item: 'peek' | 'rotate') {
     if (busy() || !commit({ type: 'activate', item })) return;
     click('soundOn');
+    say(
+      item === 'peek'
+        ? `Vista: ves la siguiente ficha ${ITEM_TURNS} turnos`
+        : `Giro: toca la ficha para girarla, ${ITEM_TURNS} turnos`,
+    );
   }
 
   function toggleChili() {
@@ -112,6 +128,18 @@ export function createDailyGame(
     click(chiliArmed() ? 'ui' : 'rotate');
     setChiliArmed(!chiliArmed());
   }
+
+  const hint = createMemo<{ text: string; tone: 'info' | 'warn' | 'chili' } | null>(() => {
+    if (state().status !== 'playing') return null;
+    if (chiliArmed()) return { text: 'Toca dónde quemar (3×3) o cancela abajo', tone: 'chili' };
+    const message = flash();
+    if (message) return { text: message, tone: 'info' };
+    if (!pieceFits(state().board)) return { text: '¡No entra! Usa un picante para hacer espacio', tone: 'warn' };
+    if (summary().attempt === 1 && state().turns.length === 0) {
+      return { text: 'Toca una casilla para soltar la ficha', tone: 'info' };
+    }
+    return null;
+  });
 
   function tapCell(cell: number) {
     if (busy()) return;
@@ -151,6 +179,7 @@ export function createDailyGame(
     clearing,
     rejected,
     lockNudge,
+    hint,
     currentPiece,
     upcomingPiece,
     eaten: eatenNow,

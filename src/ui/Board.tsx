@@ -48,14 +48,47 @@ export function Board(props: { game: DailyGame }) {
     if (withSound) click('hover');
   }
 
-  const willPlace = (event: PointerEvent, cell: number) => event.pointerType !== 'touch' || hovered() === cell;
+  let touch: { pointer: number; cell: number } | null = null;
 
-  function release(event: PointerEvent, cell: number) {
-    if (!willPlace(event, cell)) {
-      hover(cell, true);
+  const cellFrom = (element: Element | null) => {
+    const cell = element?.closest<HTMLElement>('[data-cell]')?.dataset.cell;
+    return cell === undefined ? null : Number(cell);
+  };
+
+  function endTouch() {
+    touch = null;
+    setHovered(null);
+  }
+
+  // A finger previews while it is down and places on release, so one tap is enough;
+  // releasing capture lets the preview follow the finger across cells.
+  function press(event: PointerEvent, cell: number) {
+    if (game.busy()) return;
+    click('place', 'press');
+    setHovered(cell);
+    if (event.pointerType !== 'touch') return;
+    touch = { pointer: event.pointerId, cell };
+    const target = event.currentTarget as Element;
+    if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
+  }
+
+  function drag(event: PointerEvent) {
+    if (!touch || event.pointerId !== touch.pointer) return;
+    const cell = cellFrom(document.elementFromPoint(event.clientX, event.clientY));
+    if (cell === null || cell === touch.cell) return;
+    touch.cell = cell;
+    hover(cell, true);
+  }
+
+  function release(event: PointerEvent) {
+    if (event.pointerType === 'touch') {
+      const cell = touch?.pointer === event.pointerId ? touch.cell : null;
+      endTouch();
+      if (cell !== null) game.tapCell(cell);
       return;
     }
-    game.tapCell(cell);
+    const cell = cellFrom(event.target as Element);
+    if (cell !== null) game.tapCell(cell);
   }
 
   function onKeyDown(event: KeyboardEvent, cell: number) {
@@ -79,7 +112,10 @@ export function Board(props: { game: DailyGame }) {
       class="board"
       data-shake={floatAt()?.chili || (floatAt()?.combo ?? 0) >= 3 ? 'true' : 'false'}
       data-chili={game.chiliArmed() ? '' : undefined}
-      onPointerLeave={(event) => event.pointerType !== 'touch' && setHovered(null)}
+      onPointerMove={drag}
+      onPointerUp={release}
+      onPointerLeave={endTouch}
+      onPointerCancel={endTouch}
       onContextMenu={(event) => {
         event.preventDefault();
         game.rotate();
@@ -112,8 +148,7 @@ export function Board(props: { game: DailyGame }) {
               aria-label={cellLabel(index, figure())}
               disabled={game.state().status !== 'playing'}
               onPointerEnter={(event) => event.pointerType !== 'touch' && hover(index)}
-              onPointerDown={(event) => !game.busy() && willPlace(event, index) && click('place', 'press')}
-              onPointerUp={(event) => release(event, index)}
+              onPointerDown={(event) => press(event, index)}
               onFocus={() => hover(index)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {

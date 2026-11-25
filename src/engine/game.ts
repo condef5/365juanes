@@ -114,6 +114,10 @@ function fitsSomewhere(board: Board, orientation: Orientation): boolean {
   return false;
 }
 
+export function pieceFits(board: Board): boolean {
+  return fitsSomewhere(board, 'horizontal') || fitsSomewhere(board, 'vertical');
+}
+
 const flip = (o: Orientation): Orientation => (o === 'horizontal' ? 'vertical' : 'horizontal');
 
 // The piece arrives in its seeded orientation, turned only when that one no longer fits, as in the original.
@@ -164,7 +168,7 @@ export function findMatches(board: Board): { cells: number[]; lines: number } {
 function settle(state: GameState, puzzle: Puzzle): GameState {
   if (state.remaining <= 0) return { ...state, remaining: 0, status: 'complete' };
   if (state.pieceIndex >= puzzle.pieces.length) return { ...state, status: 'blocked' };
-  const stuck = !fitsSomewhere(state.board, 'horizontal') && !fitsSomewhere(state.board, 'vertical');
+  const stuck = !pieceFits(state.board);
   return { ...state, status: stuck && state.inventory.chili === 0 ? 'blocked' : 'playing' };
 }
 

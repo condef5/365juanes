@@ -60,8 +60,8 @@ const steps: Step[] = [
     title: 'Coloca la ficha',
     body: () => (
       <>
-        Cada ficha doble llega ya girada y se queda justo donde la pones: nada cae ni se acomoda solo. En el
-        celular, el primer toque muestra dónde irá y el segundo la coloca.
+        Toca una casilla y la ficha doble se queda justo ahí: nada cae ni se acomoda solo. Si mantienes el dedo,
+        ves dónde irá y puedes deslizarlo antes de soltar.
       </>
     ),
     visual: () => (
@@ -110,9 +110,9 @@ const steps: Step[] = [
     title: 'Tus ítems del día',
     body: () => (
       <>
-        Empiezas con <b>{STARTING_KIT.chili} picantes</b> que queman un área de 3x3, <b>{STARTING_KIT.peek} vista</b>{' '}
-        para ver la siguiente ficha y <b>{STARTING_KIT.rotate} giro</b> para girar fichas, cada uno por{' '}
-        {ITEM_TURNS} turnos.
+        Están abajo, junto a la ficha. <b>Picante</b> ({STARTING_KIT.chili}): tócalo y luego toca el tablero para
+        quemar un área de 3x3 y hacer espacio. <b>Vista</b> ({STARTING_KIT.peek}): ves la siguiente ficha.{' '}
+        <b>Giro</b> ({STARTING_KIT.rotate}): puedes girar la ficha tocándola. Vista y Giro duran {ITEM_TURNS} turnos.
       </>
     ),
     visual: () => (
