@@ -1,93 +1,105 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { ATTEMPTS_PER_DAY } from '../engine/attempts';
-import { ITEM_TURNS, POT_SIZE } from '../engine/game';
+import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
-import { ChiliIcon, EyeIcon, FlameIcon, LockIcon, PotIcon, RotateIcon } from './icons';
+import { ChiliIcon, EyeIcon, LockIcon, PotIcon, RotateIcon } from './icons';
 import { Piece } from './Piece';
 
-function Stat(props: { label: string; children: JSX.Element; hot?: boolean }) {
+function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
   return (
     <div
-      class="combo-meter flex items-center justify-center gap-1.5 rounded-lg bg-board px-2 py-1.5"
+      class={['combo-meter flex flex-col justify-center gap-1 rounded-lg bg-surface px-3 py-2', props.class]}
       data-hot={props.hot ? '' : undefined}
     >
-      <span class="text-[10px] uppercase tracking-wide text-mist">{props.label}</span>
-      <span class="flex items-center gap-1 text-lg font-bold leading-none tabular-nums">{props.children}</span>
+      <span class="text-xs font-medium uppercase tracking-wide text-muted">{props.label}</span>
+      {props.children}
     </div>
   );
 }
 
 export function Hud(props: { game: DailyGame }) {
   const game = props.game;
+  const comboStep = () => game.state().combo % REWARD_EVERY_COMBO;
   return (
-    <div class="flex w-full flex-col gap-1.5">
-      <div class="grid grid-cols-3 gap-1.5">
-        <Stat label="Intento">
+    <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
+      <Stat label="Intento">
+        <span class="font-mono text-lg font-semibold leading-none tabular-nums">
           {game.summary().attempt}
-          <span class="text-xs text-mist">/{ATTEMPTS_PER_DAY}</span>
-        </Stat>
-        <Stat label="Combo" hot={game.state().combo >= 3}>
-          <Show when={game.state().combo > 0} fallback="—">
-            <span class={['flex items-center gap-0.5', { 'text-ember': game.state().combo >= 2 }]}>
-              <FlameIcon size={16} />x{game.state().combo}
-            </span>
-          </Show>
-        </Stat>
-        <Stat label="Quedan">
-          <span class="flex items-center gap-1" aria-live="polite">
-            <PotIcon size={16} class="text-corn" />
-            {game.state().remaining}
+          <span class="text-sm text-muted">/{ATTEMPTS_PER_DAY}</span>
+        </span>
+      </Stat>
+      <Stat label="Combo" hot={game.state().combo >= 3}>
+        <span
+          class="flex h-[18px] items-center gap-1"
+          aria-label={`Combo ${game.state().combo}. Al llegar a ${REWARD_EVERY_COMBO} ganas una ayuda.`}
+        >
+          <For each={Array.from({ length: REWARD_EVERY_COMBO }, (_, i) => i)}>
+            {(i) => (
+              <span
+                class={[
+                  'h-2.5 w-2.5 rounded-full border',
+                  i < comboStep() ? 'border-accent bg-accent' : 'border-line bg-transparent',
+                ]}
+              />
+            )}
+          </For>
+        </span>
+      </Stat>
+      <Stat label="Comidos">
+        <span class="flex items-center gap-2">
+          <PotIcon size={16} class="shrink-0 text-muted" />
+          <span class="font-mono text-lg font-semibold leading-none tabular-nums" aria-live="polite">
+            {game.eaten()}
+            <span class="text-sm text-muted">/{POT_SIZE}</span>
           </span>
-        </Stat>
-      </div>
-      <div
-        class="h-1.5 overflow-hidden rounded-full bg-board"
-        role="progressbar"
-        aria-label="Juanes comidos"
-        aria-valuemin={0}
-        aria-valuemax={POT_SIZE}
-        aria-valuenow={game.eaten()}
-      >
-        <div
-          class="h-full rounded-full bg-leaf-bright transition-[width] duration-500"
-          style={{ width: `${(game.eaten() / POT_SIZE) * 100}%` }}
-        />
-      </div>
+        </span>
+        <span
+          class="h-1.5 overflow-hidden rounded-full bg-raised"
+          role="progressbar"
+          aria-label="Juanes comidos"
+          aria-valuemin={0}
+          aria-valuemax={POT_SIZE}
+          aria-valuenow={game.eaten()}
+        >
+          <span
+            class="block h-full rounded-full bg-accent transition-[width] duration-200 ease-out"
+            style={{ width: `${Math.max(2, (game.eaten() / POT_SIZE) * 100)}%` }}
+          />
+        </span>
+      </Stat>
     </div>
   );
 }
 
 function ItemButton(props: {
   name: string;
-  label: string;
+  description: string;
   icon: JSX.Element;
   count: number;
   activeTurns: number;
-  tone?: 'leaf' | 'corn';
+  tone?: 'accent' | 'danger';
   pressed?: boolean;
   disabled: boolean;
   onClick: () => void;
 }) {
+  const spent = () => props.count === 0 && props.activeTurns === 0;
   return (
     <button
       type="button"
-      class="push relative h-full flex-col gap-1 p-1"
+      class="push h-full flex-col gap-1 p-1"
       data-tone={props.tone ?? 'item'}
+      data-spent={spent() ? '' : undefined}
       disabled={props.disabled}
-      aria-label={props.label}
+      title={props.description}
+      aria-label={`${props.name}: ${props.description}. Te quedan ${props.count}`}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}
       onClick={() => props.onClick()}
     >
       {props.icon}
-      <span class="text-xs font-bold leading-none">
-        {props.activeTurns > 0 ? `${props.activeTurns} turnos` : props.name}
-      </span>
-      <span
-        class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-corn px-1 text-[11px] font-bold text-night shadow"
-        aria-hidden="true"
-      >
-        {props.count}
+      <span class="text-xs font-semibold leading-none">{props.name}</span>
+      <span class="font-mono text-xs leading-none opacity-80">
+        {spent() ? 'Agotado' : props.activeTurns > 0 ? `${props.activeTurns} turnos` : `×${props.count}`}
       </span>
     </button>
   );
@@ -103,9 +115,9 @@ export function Hint(props: { game: DailyGame }) {
         {(hint) => (
           <span
             class={{
-              'text-mist': hint().tone === 'info',
-              'font-bold text-corn': hint().tone === 'warn',
-              'font-bold text-red-300': hint().tone === 'chili',
+              'text-muted': hint().tone === 'info',
+              'font-semibold text-accent': hint().tone === 'warn',
+              'font-semibold text-danger': hint().tone === 'chili',
             }}
           >
             {hint().text}
@@ -120,68 +132,75 @@ export function Dock(props: { game: DailyGame }) {
   const game = props.game;
   const inventory = () => game.state().inventory;
   return (
-    <div class="flex h-[82px] w-full shrink-0 items-stretch gap-2 pt-1.5">
+    <div class="flex h-[88px] w-full shrink-0 items-stretch gap-2 pt-1">
       <Show when={game.currentPiece()}>
         {(piece) => (
           <button
             type="button"
-            class="push relative aspect-square h-full shrink-0 p-0"
+            class="push relative h-full w-[88px] shrink-0 flex-col gap-1 p-1"
             data-nudge={game.lockNudge() ? '' : undefined}
             aria-label={
               game.canRotate()
-                ? `Girar ficha, ahora ${game.orientation()}`
-                : `Ficha ${game.orientation()}, sin giro`
+                ? `Girar los platos, ahora en ${game.orientation()}`
+                : `Platos en ${game.orientation()}, no se pueden girar`
             }
             onClick={() => game.rotate()}
           >
-            <Piece piece={piece()} orientation={game.orientation()} size="32px" />
-            <Show
-              when={game.canRotate()}
-              fallback={<LockIcon size={12} class="absolute right-1.5 top-1.5 text-mist" />}
-            >
-              <RotateIcon size={12} class="absolute right-1.5 top-1.5 text-leaf-bright" />
-            </Show>
+            <span class="flex flex-1 items-center justify-center">
+              <Piece piece={piece()} orientation={game.orientation()} size="28px" />
+            </span>
+            <span class="flex items-center gap-1 text-xs font-medium leading-none text-muted">
+              <Show when={game.canRotate()} fallback={<LockIcon size={11} />}>
+                <RotateIcon size={11} class="text-accent" />
+              </Show>
+              {game.canRotate() ? 'Toca: girar' : 'Fijos'}
+            </span>
           </button>
         )}
       </Show>
       <div
-        class="flex w-12 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-board/70"
-        aria-label="Siguiente ficha"
+        class="flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line"
+        aria-label="Siguientes platos"
       >
-        <span class="text-[9px] uppercase tracking-wide text-mist">Sig.</span>
-        <Show when={game.canPeek() && game.upcomingPiece()} fallback={<span class="text-xl font-bold text-mist">?</span>}>
-          {(next) => <Piece piece={next().figures} orientation={next().orientation} size="18px" />}
-        </Show>
+        <span class="flex flex-1 items-center">
+          <Show
+            when={game.canPeek() && game.upcomingPiece()}
+            fallback={<EyeIcon size={18} class="text-muted opacity-60" />}
+          >
+            {(next) => <Piece piece={next().figures} orientation={next().orientation} size="18px" />}
+          </Show>
+        </span>
+        <span class="pb-1 text-xs leading-none text-muted">Siguen</span>
       </div>
-      <div class="grid flex-1 grid-cols-3 gap-2" role="group" aria-label="Ítems">
+      <div class="grid flex-1 grid-cols-3 gap-2" role="group" aria-label="Ayudas">
         <ItemButton
           name={game.chiliArmed() ? 'Cancelar' : 'Picante'}
-          label={`Picante, quema 3x3. Te quedan ${inventory().chili}`}
-          icon={<ChiliIcon size={28} />}
+          description="Quema un área de 3×3 para hacer espacio"
+          icon={<ChiliIcon size={24} class={game.chiliArmed() ? undefined : 'text-danger'} />}
           count={inventory().chili}
           activeTurns={0}
-          tone={game.chiliArmed() ? 'corn' : undefined}
+          tone={game.chiliArmed() ? 'danger' : undefined}
           pressed={game.chiliArmed()}
           disabled={inventory().chili === 0 || game.busy()}
           onClick={() => game.toggleChili()}
         />
         <ItemButton
           name="Vista"
-          label={`Ver la siguiente ficha por ${ITEM_TURNS} turnos. Te quedan ${inventory().peek}`}
-          icon={<EyeIcon size={26} />}
+          description={`Muestra los platos que siguen por ${ITEM_TURNS} turnos`}
+          icon={<EyeIcon size={22} />}
           count={inventory().peek}
           activeTurns={game.state().peekTurns}
-          tone={game.canPeek() ? 'leaf' : undefined}
+          tone={game.canPeek() ? 'accent' : undefined}
           disabled={game.busy() || (inventory().peek === 0 && !game.canPeek())}
           onClick={() => game.activate('peek')}
         />
         <ItemButton
           name="Giro"
-          label={`Girar fichas por ${ITEM_TURNS} turnos. Te quedan ${inventory().rotate}`}
-          icon={<RotateIcon size={26} />}
+          description={`Permite girar tus platos por ${ITEM_TURNS} turnos`}
+          icon={<RotateIcon size={22} />}
           count={inventory().rotate}
           activeTurns={game.state().rotateTurns}
-          tone={game.canRotate() ? 'leaf' : undefined}
+          tone={game.canRotate() ? 'accent' : undefined}
           disabled={game.busy() || (inventory().rotate === 0 && !game.canRotate())}
           onClick={() => game.activate('rotate')}
         />

@@ -10,33 +10,36 @@
 }
 
 @theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'FiraCode', ui-monospace, monospace;
-  --color-night: #1e293b;
-  --color-board: #2a3752;
-  --color-cell: #354467;
-  --color-cell-hover: #455578;
-  --color-leaf: #4d9e4a;
-  --color-leaf-bright: #7ccf6f;
-  --color-corn: #f1c40f;
-  --color-ember: #e67e22;
-  --color-mist: #b8c3d9;
+
+  /* One neutral ramp, one accent, one danger. Food art supplies the rest of the color. */
+  --color-bg: #0f1623;
+  --color-surface: #172133;
+  --color-raised: #26354f;
+  --color-line: #36476a;
+  --color-ink: #f1f5f9;
+  --color-muted: #a3b1c6;
+  --color-accent: #7ccf6f;
+  --color-accent-ink: #0b1a0a;
+  --color-danger: #f87171;
 }
 
 :root {
   color-scheme: dark;
-  --ui-background: #0f172a;
-  --ui-foreground: #f8fafc;
-  --ui-muted: #24324d;
-  --ui-muted-foreground: #b8c3d9;
-  --ui-border: #34446a;
+  --ui-background: var(--color-surface);
+  --ui-foreground: var(--color-ink);
+  --ui-muted: var(--color-raised);
+  --ui-muted-foreground: var(--color-muted);
+  --ui-border: var(--color-line);
   --ui-input: #6b7fa8;
-  --ui-primary: #7ccf6f;
-  --ui-primary-foreground: #0b1a0a;
+  --ui-primary: var(--color-accent);
+  --ui-primary-foreground: var(--color-accent-ink);
   --ui-ring: #7ccf6f66;
-  --ui-ring-border: #7ccf6f;
+  --ui-ring-border: var(--color-accent);
   --ui-overlay: oklch(0.1 0.02 260 / 0.75);
   --ui-radius: 0.5rem;
-  --ui-font-sans: 'FiraCode', ui-monospace, monospace;
+  --ui-font-sans: var(--font-sans);
   --ui-font-size: 0.875rem;
 
   --board-gap: 4px;
@@ -45,16 +48,15 @@
 body {
   margin: 0;
   min-height: 100dvh;
-  background:
-    radial-gradient(ellipse at top, #24405a 0%, transparent 60%),
-    var(--color-night);
-  color: #f8fafc;
-  font-family: var(--font-mono);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
 .sprite {
+  transform: scale(var(--sprite-scale, 1));
   background-image: url('/images/skin.webp');
   background-size: cover;
   background-position-x: calc(var(--figure) * 25%);
@@ -81,7 +83,7 @@ body {
   grid-template-rows: repeat(6, var(--cell-size));
   gap: var(--board-gap);
   padding: var(--board-gap);
-  background: var(--color-board);
+  background: var(--color-surface);
   border-radius: 10px;
   position: relative;
   touch-action: none;
@@ -90,32 +92,37 @@ body {
 .cell {
   width: var(--cell-size);
   height: var(--cell-size);
-  background: var(--color-cell);
+  background: var(--color-raised);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
   border-radius: 6px;
   border: 0;
   padding: 0;
   cursor: pointer;
   position: relative;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    background-color 150ms ease-out,
+    box-shadow 150ms ease-out;
 }
 
 .cell:hover {
-  background: var(--color-cell-hover);
+  background: #2f4060;
 }
 
 .cell:focus-visible {
-  outline: 2px solid var(--color-corn);
-  outline-offset: 1px;
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+  z-index: 1;
 }
 
-.cell[data-preview] {
-  box-shadow: inset 0 0 0 3px var(--color-leaf-bright);
-  background: #3d5a5a;
+.cell[data-preview='ok'] {
+  box-shadow: inset 0 0 0 3px var(--color-accent);
+  background: #2c4a40;
 }
 
+/* Stripes, not only red, so "won't fit" reads without color. */
 .cell[data-preview='blocked'] {
-  box-shadow: inset 0 0 0 3px var(--color-ember);
-  background: #5a3d3d;
+  box-shadow: inset 0 0 0 3px var(--color-danger);
+  background: repeating-linear-gradient(-45deg, rgb(248 113 113 / 0.28) 0 5px, transparent 5px 10px), #3a2a33;
 }
 
 .cell[data-invalid] {
@@ -126,7 +133,6 @@ body {
 .cell > .ghost {
   position: absolute;
   inset: 0;
-  transform: scale(1.18);
 }
 
 .cell > .ghost {
@@ -135,7 +141,7 @@ body {
 
 .cell[data-clearing] {
   animation: pulse 0.25s ease-in-out infinite alternate;
-  box-shadow: inset 0 0 0 3px var(--color-corn);
+  box-shadow: inset 0 0 0 3px var(--color-accent);
 }
 
 .cell[data-clearing] > .sprite {
@@ -172,7 +178,7 @@ body {
 
 @keyframes pop {
   60% {
-    transform: scale(1.25) rotate(8deg);
+    transform: scale(calc(var(--sprite-scale, 1) * 1.1)) rotate(8deg);
     opacity: 1;
   }
   100% {
@@ -221,7 +227,7 @@ body {
 
 @keyframes glow {
   to {
-    box-shadow: 0 0 18px var(--color-ember);
+    box-shadow: 0 0 18px var(--color-accent);
   }
 }
 
@@ -259,8 +265,8 @@ body {
   border: 0;
   border-radius: 12px;
   padding: 0.7rem 1.1rem;
-  font-family: var(--font-mono);
-  font-weight: 700;
+  font-family: var(--font-sans);
+  font-weight: 600;
   color: var(--ink);
   background: var(--face);
   box-shadow:
@@ -268,8 +274,8 @@ body {
     0 7px 14px -4px rgb(0 0 0 / 0.55);
   transform: translateY(0);
   transition:
-    transform 500ms cubic-bezier(0.3, 0.7, 0.4, 1.5),
-    box-shadow 500ms cubic-bezier(0.3, 0.7, 0.4, 1.5),
+    transform 180ms ease-out,
+    box-shadow 180ms ease-out,
     filter 250ms;
   cursor: pointer;
   user-select: none;
@@ -282,7 +288,7 @@ body {
   box-shadow:
     0 6px 0 var(--edge),
     0 10px 18px -4px rgb(0 0 0 / 0.55);
-  transition-duration: 250ms;
+  transition-duration: 150ms;
 }
 
 .push:active:not(:disabled) {
@@ -293,35 +299,46 @@ body {
   transition-duration: 40ms;
 }
 
+.push[data-spent] {
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  background: transparent;
+  border: 1px dashed var(--color-line);
+  color: var(--color-muted);
+}
+
 .push:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
+.push[data-spent]:disabled {
+  opacity: 0.7;
+}
+
 .push:focus-visible {
-  outline: 3px solid var(--color-corn);
+  outline: 2px solid var(--color-ink);
   outline-offset: 3px;
 }
 
-.push[data-tone='leaf'] {
-  --face: #5bb84f;
-  --edge: #2c6b25;
-  --ink: #0b1a0a;
+.push[data-tone='accent'] {
+  --face: var(--color-accent);
+  --edge: #3f7a37;
+  --ink: var(--color-accent-ink);
 }
 
 .push[data-tone='item'] {
-  --face: #41558a;
-  --edge: #222d4d;
+  --face: var(--color-raised);
+  --edge: #121a29;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    inset 0 0 0 1px var(--color-line),
     0 4px 0 var(--edge),
     0 7px 14px -4px rgb(0 0 0 / 0.55);
 }
 
-.push[data-tone='corn'] {
-  --face: #f1c40f;
-  --edge: #9a7a05;
-  --ink: #2a1f00;
+.push[data-tone='danger'] {
+  --face: var(--color-danger);
+  --edge: #9b3030;
+  --ink: #2a0b0b;
 }
 
 .push[data-shape='round'] {
@@ -365,12 +382,13 @@ body {
 }
 
 .cell[data-preview='chili'] {
-  box-shadow: inset 0 0 0 3px #ff5a36;
-  background: #6b2f26;
+  outline: 2px dashed var(--color-danger);
+  outline-offset: -4px;
+  background: #4a2a30;
 }
 
 .board[data-chili] {
-  box-shadow: 0 0 0 3px #e5383b, 0 0 24px #e5383b88;
+  box-shadow: 0 0 0 2px var(--color-danger);
 }
 
 [data-slot='dialog-content'].results {

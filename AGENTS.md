@@ -13,3 +13,11 @@ To build a new component, also search `node_modules/@ui-sdk/solid/docs/core.md` 
 - `server/index.ts` is the leaderboard (Bun + SQLite, one best-of-3 row per player per day). Vite proxies `/api` to it.
 - Run `bun run dev` (app on :5174) and `bun run dev:server` (API on :8787). `bun test src` runs the tests.
 - `scripts/render-brand-art.sh` regenerates the share image (`public/images/og.png`) and app icons from `scripts/brand-art.html` with headless Chrome. Set `VITE_SITE_URL` (see `.env`) before a production build so link previews get an absolute image URL.
+
+## Design rules
+
+- Colors come only from the tokens in `src/index.css` `@theme`: `bg`, `surface`, `raised`, `line`, `ink`, `muted`, one `accent` (green) and `danger` (red, also the picante). Food art supplies the rest of the color; don't add new hues.
+- Text is sans (`font-sans`); numbers, counters and the logo are mono (`font-mono tabular-nums`). Sizes come from Tailwind's scale (`text-xs` to `text-6xl`), no arbitrary `text-[Npx]`.
+- Every state that uses color also changes shape: dashed vs solid borders, stripes for "won't fit", text like "Agotado" for spent helpers.
+- Player-facing words: *platos* (never *fichas*), *mesa* (never *tablero*), *ayudas* for picante, vista and giro.
+- Sprite sizes are normalized per figure in `src/ui/sprite.ts`; use `spriteStyle()` instead of setting `--figure` by hand.

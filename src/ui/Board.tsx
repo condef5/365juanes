@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { BOARD_SIZE, canPlace, chiliArea, FIGURES, placementCells } from '../engine/game';
 import { click } from '../sound';
 import type { DailyGame } from './daily-game';
+import { spriteStyle } from './sprite';
 
 function cellLabel(index: number, figure: number | null) {
   const row = Math.floor(index / BOARD_SIZE) + 1;
@@ -161,10 +162,10 @@ export function Board(props: { game: DailyGame }) {
               }}
             >
               <Show when={figure() !== null}>
-                <div class="sprite" style={{ '--figure': figure() ?? 0 }} />
+                <div class="sprite" style={spriteStyle(figure() ?? 0)} />
               </Show>
               <Show when={ghostFigure() !== null}>
-                <div class="sprite ghost" style={{ '--figure': ghostFigure() ?? 0 }} />
+                <div class="sprite ghost" style={spriteStyle(ghostFigure() ?? 0)} />
               </Show>
             </button>
           );
@@ -173,9 +174,9 @@ export function Board(props: { game: DailyGame }) {
       <Show when={floatAt()}>
         {(f) => (
           <div class="float-score" style={{ '--x': f().x, '--y': f().y }}>
-            <div class={['text-2xl', f().chili ? 'text-red-400' : 'text-corn']}>{f().label}</div>
+            <div class={['text-2xl', f().chili ? 'text-danger' : 'text-accent']}>{f().label}</div>
             <Show when={f().combo > 1 || f().lines > 1}>
-              <div class="text-sm text-ember">
+              <div class="text-sm text-accent">
                 {f().combo > 1 ? `COMBO x${f().combo}` : ''}
                 {f().combo > 1 && f().lines > 1 ? ' · ' : ''}
                 {f().lines > 1 ? `${f().lines} líneas` : ''}

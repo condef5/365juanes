@@ -19,19 +19,20 @@ import {
 } from '../engine/game';
 import { clicky } from '../sound';
 import { ChevronLeftIcon, ChevronRightIcon, ChiliIcon, CloseIcon, EyeIcon, PotIcon, RotateIcon } from './icons';
+import { spriteStyle } from './sprite';
 
 function MiniCell(props: { figure?: Figure; mark?: 'clear' | 'ghost' }) {
   return (
     <div
       class={[
-        'relative h-9 w-9 rounded bg-cell',
-        { 'ring-2 ring-corn': props.mark === 'clear', 'ring-2 ring-leaf-bright': props.mark === 'ghost' },
+        'relative h-9 w-9 rounded bg-raised',
+        { 'ring-2 ring-accent': props.mark === 'clear', 'outline-2 outline-dashed outline-accent': props.mark === 'ghost' },
       ]}
     >
       <Show when={props.figure !== undefined}>
         <div
           class={['sprite absolute inset-0.5', { 'opacity-50': props.mark === 'ghost' }]}
-          style={{ '--figure': props.figure }}
+          style={spriteStyle(props.figure ?? 0)}
         />
       </Show>
     </div>
@@ -45,23 +46,23 @@ const steps: Step[] = [
     title: `La olla de ${POT_SIZE}`,
     body: () => (
       <>
-        Hoy hay {POT_SIZE} juanes en la olla y todos reciben las mismas fichas. Cada comida que eliminas del
-        tablero es un juane menos. ¡Intenta vaciarla!
+        Hoy hay {POT_SIZE} juanes en la olla y todos reciben los mismos platos. Cada comida que eliminas del
+        mesa es un juane menos. ¡Intenta vaciarla!
       </>
     ),
     visual: () => (
       <div class="flex items-center gap-3 text-3xl font-bold">
-        <PotIcon size={40} class="text-corn" />
+        <PotIcon size={40} class="text-accent" />
         {POT_SIZE}
       </div>
     ),
   },
   {
-    title: 'Coloca la ficha',
+    title: 'Sirve los platos',
     body: () => (
       <>
-        Toca una casilla y la ficha doble se queda justo ahí: nada cae ni se acomoda solo. Si mantienes el dedo,
-        ves dónde irá y puedes deslizarlo antes de soltar.
+        Los platos llegan de a dos. Toca una casilla y se quedan justo ahí: nada cae ni se acomoda solo. Si
+        mantienes el dedo, ves dónde irán y puedes deslizarlo antes de soltar.
       </>
     ),
     visual: () => (
@@ -94,32 +95,35 @@ const steps: Step[] = [
     body: () => (
       <>
         Cada turno seguido en que limpias algo sube tu combo: x2, x3, x4… Al llegar a x{REWARD_EVERY_COMBO} ganas
-        un ítem al azar. Si un turno no limpia nada, el combo vuelve a cero.
+        una ayuda al azar. Si un turno no limpia nada, el combo vuelve a cero.
       </>
     ),
     visual: () => (
-      <div class="flex items-end gap-2 font-bold">
-        <span class="text-corn">x1</span>
-        <span class="text-lg text-ember">x2</span>
-        <span class="text-xl text-ember">x3</span>
-        <span class="text-2xl text-red-400">x{REWARD_EVERY_COMBO}!</span>
+      <div class="flex items-center gap-3">
+        <div class="flex gap-1.5">
+          <For each={Array.from({ length: REWARD_EVERY_COMBO }, (_, i) => i)}>
+            {(i) => <span class={['h-4 w-4 rounded-full border', i < 4 ? 'border-accent bg-accent' : 'border-line']} />}
+          </For>
+        </div>
+        <span class="text-muted">→</span>
+        <EyeIcon size={26} class="text-accent" />
       </div>
     ),
   },
   {
-    title: 'Tus ítems del día',
+    title: 'Tus ayudas del día',
     body: () => (
       <>
-        Están abajo, junto a la ficha. <b>Picante</b> ({STARTING_KIT.chili}): tócalo y luego toca el tablero para
-        quemar un área de 3x3 y hacer espacio. <b>Vista</b> ({STARTING_KIT.peek}): ves la siguiente ficha.{' '}
-        <b>Giro</b> ({STARTING_KIT.rotate}): puedes girar la ficha tocándola. Vista y Giro duran {ITEM_TURNS} turnos.
+        Están abajo, junto a tus platos. <b>Picante</b> ({STARTING_KIT.chili}): tócalo y luego toca la mesa para
+        quemar un área de 3x3 y hacer espacio. <b>Vista</b> ({STARTING_KIT.peek}): ves qué platos vienen después.{' '}
+        <b>Giro</b> ({STARTING_KIT.rotate}): puedes girar tus platos tocándolos. Vista y Giro duran {ITEM_TURNS} turnos.
       </>
     ),
     visual: () => (
       <div class="flex items-center gap-5">
-        <ChiliIcon size={36} />
-        <EyeIcon size={32} class="text-leaf-bright" />
-        <RotateIcon size={32} class="text-leaf-bright" />
+        <ChiliIcon size={36} class="text-danger" />
+        <EyeIcon size={32} class="text-accent" />
+        <RotateIcon size={32} class="text-accent" />
       </div>
     ),
   },
@@ -127,8 +131,8 @@ const steps: Step[] = [
     title: `${ATTEMPTS_PER_DAY} intentos al día`,
     body: () => (
       <>
-        Si la ficha ya no entra en el tablero y no te quedan picantes, el intento termina. Tienes{' '}
-        {ATTEMPTS_PER_DAY} intentos con las mismas fichas, cada uno con la olla llena y tu kit completo. Al ranking
+        Si los platos ya no entran en la mesa y no te quedan picantes, el intento termina. Tienes{' '}
+        {ATTEMPTS_PER_DAY} intentos con los mismos platos, cada uno con la olla llena y tu kit completo. Al ranking
         va el intento en que más juanes comiste.
       </>
     ),
@@ -136,7 +140,7 @@ const steps: Step[] = [
       <div class="flex gap-1">
         <For each={Array.from({ length: ATTEMPTS_PER_DAY }, (_, i) => i + 1)}>
           {(n) => (
-            <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-cell font-bold text-leaf-bright">
+            <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-raised font-bold text-accent">
               {n}
             </span>
           )}
@@ -162,16 +166,16 @@ export function Tutorial(props: { open: boolean; onOpenChange: (open: boolean) =
       <DialogBackdrop />
       <DialogContent>
         <div class="flex flex-col gap-4">
-          <div class="text-xs text-mist">
+          <div class="text-xs text-muted">
             Cómo jugar · {step() + 1}/{steps.length}
           </div>
-          <div class="flex h-24 items-center justify-center rounded-lg bg-board">{current().visual()}</div>
+          <div class="flex h-24 items-center justify-center rounded-lg bg-surface">{current().visual()}</div>
           <DialogTitle class="text-lg font-bold">{current().title}</DialogTitle>
-          <DialogDescription class="leading-relaxed text-mist">{current().body()}</DialogDescription>
+          <DialogDescription class="leading-relaxed text-muted">{current().body()}</DialogDescription>
           <div class="flex justify-center gap-1.5" aria-hidden="true">
             <For each={steps}>
               {(_, i) => (
-                <span class={['h-1.5 w-6 rounded-full', i() === step() ? 'bg-leaf-bright' : 'bg-cell']} />
+                <span class={['h-1.5 w-6 rounded-full', i() === step() ? 'bg-accent' : 'bg-raised']} />
               )}
             </For>
           </div>
@@ -182,12 +186,12 @@ export function Tutorial(props: { open: boolean; onOpenChange: (open: boolean) =
             <Show
               when={!last()}
               fallback={
-                <DialogClose class="push" data-tone="leaf" ref={clicky()}>
+                <DialogClose class="push" data-tone="accent" ref={clicky()}>
                   ¡A jugar!
                 </DialogClose>
               }
             >
-              <Button class="push" data-tone="leaf" ref={clicky()} onClick={() => setStep((s) => s + 1)}>
+              <Button class="push" data-tone="accent" ref={clicky()} onClick={() => setStep((s) => s + 1)}>
                 Siguiente <ChevronRightIcon size={18} />
               </Button>
             </Show>

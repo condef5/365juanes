@@ -74,7 +74,7 @@ export function App() {
       peek: `una vista ×${ITEM_TURNS}`,
       rotate: `un giro ×${ITEM_TURNS}`,
     };
-    toast(`¡Combo! Ganaste ${names[item]}`, { description: 'Úsalo desde la barra de ítems.' });
+    toast(`¡Combo! Ganaste ${names[item]}`, { description: 'La encuentras abajo, en tus ayudas.' });
   }
 
   async function share() {
@@ -114,8 +114,8 @@ export function App() {
         >
           <HelpIcon />
         </button>
-        <h1 class="text-xl font-bold tracking-tight">
-          365 juanes <span class="text-leaf-bright">#{day}</span>
+        <h1 class="font-mono text-xl font-semibold tracking-tight">
+          365 juanes <span class="text-accent">#{day}</span>
         </h1>
         <div class="flex gap-2">
           <button
@@ -126,7 +126,7 @@ export function App() {
             ref={clicky()}
             onClick={() => setRankingOpen(true)}
           >
-            <TrophyIcon class="text-corn" />
+            <TrophyIcon />
           </button>
           <button
             type="button"
@@ -139,7 +139,7 @@ export function App() {
             }}
           >
             <Show when={muted()} fallback={<SoundOnIcon />}>
-              <SoundOffIcon class="text-mist" />
+              <SoundOffIcon class="text-muted" />
             </Show>
           </button>
         </div>
@@ -160,13 +160,13 @@ export function App() {
         }
       >
         <div class="flex w-full flex-col gap-3">
-          <p class="text-center text-sm text-mist">
+          <p class="text-center text-sm text-muted">
             {game.state().status === 'complete'
               ? `¡Te comiste los ${POT_SIZE} juanes!`
-              : `Se acabó el espacio. Comiste ${game.eaten()} juanes.`}
+              : `Se llenó la mesa. Comiste ${game.eaten()} juanes.`}
           </p>
           <Show when={game.summary().canRetry}>
-            <button type="button" class="push w-full" data-tone="leaf" ref={clicky()} onClick={retry}>
+            <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
               <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1} de {ATTEMPTS_PER_DAY})
             </button>
           </Show>

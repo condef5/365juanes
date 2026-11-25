@@ -124,21 +124,11 @@ export const PotIcon = (p: IconProps) => (
   </Icon>
 );
 
-export function ChiliIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" width={props.size ?? 20} height={props.size ?? 20} class={props.class} aria-hidden="true">
-      <path
-        d="M8.6 8.4C6 11 5.6 16.2 9.1 19.6c2.6 2.5 7 3 10 2.1.8-.2.7-1-.1-1.2-5-1.4-7.4-5.4-6.4-10.6.3-1.7-2.6-2.9-4-1.5z"
-        fill="#e5383b"
-      />
-      <path d="M9.4 11c-.8 1.6-.9 3.6 0 5.2" fill="none" stroke="#ff8a8c" stroke-width="1.3" stroke-linecap="round" />
-      <path
-        d="M8.4 8.6c1.2-1.1 3.3-1.2 4.3.4M10.8 8.1c-.1-2.2.8-3.9 2.8-5"
-        fill="none"
-        stroke="#4caf50"
-        stroke-width="2"
-        stroke-linecap="round"
-      />
-    </svg>
-  );
-}
+export const ChiliIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7.5 9.5C5 13 5.5 18 9.5 20.5c2.8 1.7 7 1.6 9.8.4.8-.4.6-1.2-.3-1.3-4.8-.6-7.7-3.7-7.5-8.6" />
+    <path d="M7.5 9.5c1.5-1.8 3.5-2 4 1.5" />
+    <path d="M7.4 9.6 6 8.4c1.3-1.3 3.6-1.6 5.3-.6" />
+    <path d="M9.6 7.4c-.2-2 .6-3.6 2.3-4.6" />
+  </Icon>
+);

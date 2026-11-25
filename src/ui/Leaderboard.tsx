@@ -15,11 +15,11 @@ import { type History, statsFrom } from '../storage';
 function Ranking(props: { day: number; playerId: string }) {
   const entries = createMemo(() => fetchLeaderboard(props.day));
   return (
-    <Errored fallback={<p class="py-6 text-center text-mist">No se pudo cargar el ranking.</p>}>
-      <Loading fallback={<p class="py-6 text-center text-mist">Cargando…</p>}>
+    <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar el ranking.</p>}>
+      <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
         <Show
           when={entries().length > 0}
-          fallback={<p class="py-6 text-center text-mist">Nadie ha jugado el #{props.day} todavía.</p>}
+          fallback={<p class="py-6 text-center text-muted">Nadie ha jugado el #{props.day} todavía.</p>}
         >
           <ol class="flex flex-col gap-1">
             <For each={entries()} keyed={(e) => e.playerId}>
@@ -27,10 +27,10 @@ function Ranking(props: { day: number; playerId: string }) {
                 <li
                   class={[
                     'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
-                    entry().playerId === props.playerId ? 'bg-leaf/30 ring-1 ring-leaf-bright' : 'bg-board',
+                    entry().playerId === props.playerId ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
                   ]}
                 >
-                  <Show when={entry().rank <= 3} fallback={<span class="text-center text-mist">{entry().rank}</span>}>
+                  <Show when={entry().rank <= 3} fallback={<span class="text-center text-muted">{entry().rank}</span>}>
                     <span class="medal" data-rank={entry().rank}>
                       {entry().rank}
                     </span>
@@ -40,12 +40,12 @@ function Ranking(props: { day: number; playerId: string }) {
                     {entry().playerId === props.playerId ? ' (tú)' : ''}
                   </span>
                   <span class="flex items-center gap-2 text-xs">
-                    <span class="flex items-center gap-0.5 text-ember">
+                    <span class="flex items-center gap-0.5 text-accent">
                       <FlameIcon size={12} />x{entry().bestCombo}
                     </span>
                   </span>
-                  <span class="flex items-center justify-end gap-1 font-bold tabular-nums">
-                    <PotIcon size={14} class="text-corn" />
+                  <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
+                    <PotIcon size={14} class="text-accent" />
                     {entry().eaten}
                   </span>
                 </li>
@@ -67,12 +67,12 @@ export function StatsGrid(props: { history: History; today: number }) {
     { label: 'Récord', value: stats().bestEaten },
   ];
   return (
-    <dl class="grid grid-cols-4 divide-x divide-cell rounded-xl bg-board py-3 text-center">
+    <dl class="grid grid-cols-4 divide-x divide-line rounded-xl bg-surface py-3 text-center">
       <For each={items()} keyed={(i) => i.label}>
         {(item) => (
           <div class="flex flex-col-reverse gap-0.5 px-1">
-            <dt class="text-[11px] leading-tight text-mist">{item().label}</dt>
-            <dd class="text-2xl font-bold tabular-nums">{item().value}</dd>
+            <dt class="text-xs leading-tight text-muted">{item().label}</dt>
+            <dd class="font-mono text-2xl font-semibold tabular-nums">{item().value}</dd>
           </div>
         )}
       </For>
@@ -93,7 +93,7 @@ export function Leaderboard(props: {
       <DialogContent>
         <div class="flex flex-col gap-4">
           <DialogTitle class="flex items-center gap-2 text-lg font-bold">
-            <TrophyIcon class="text-corn" /> Ranking
+            <TrophyIcon class="text-accent" /> Ranking
           </DialogTitle>
           <Tabs defaultValue="today">
             <TabsList aria-label="Ranking por día">
