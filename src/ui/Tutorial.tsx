@@ -60,8 +60,8 @@ const steps: Step[] = [
     title: 'Coloca la ficha',
     body: () => (
       <>
-        Cada ficha doble llega ya girada. Toca una casilla para soltarla. En el celular, el primer toque muestra
-        dónde caerá y el segundo la confirma.
+        Cada ficha doble llega ya girada y se queda justo donde la pones: nada cae ni se acomoda solo. En el
+        celular, el primer toque muestra dónde irá y el segundo la coloca.
       </>
     ),
     visual: () => (
@@ -93,8 +93,8 @@ const steps: Step[] = [
     title: 'Encadena combos',
     body: () => (
       <>
-        Si limpias en turnos seguidos, el multiplicador sube: x2, x3, x4… Limpiar dos líneas a la vez suma +1.
-        Cada combo x{REWARD_EVERY_COMBO} te regala un ítem al azar.
+        Cada turno seguido en que limpias algo sube tu combo: x2, x3, x4… Al llegar a x{REWARD_EVERY_COMBO} ganas
+        un ítem al azar. Si un turno no limpia nada, el combo vuelve a cero.
       </>
     ),
     visual: () => (
@@ -127,15 +127,19 @@ const steps: Step[] = [
     title: `${ATTEMPTS_PER_DAY} intentos al día`,
     body: () => (
       <>
-        Si no queda espacio y no te quedan picantes, el intento termina. Tienes {ATTEMPTS_PER_DAY} intentos con las
-        mismas fichas, cada uno con la olla llena y tu kit completo. Al ranking va el intento en que más juanes
-        comiste.
+        Si la ficha ya no entra en el tablero y no te quedan picantes, el intento termina. Tienes{' '}
+        {ATTEMPTS_PER_DAY} intentos con las mismas fichas, cada uno con la olla llena y tu kit completo. Al ranking
+        va el intento en que más juanes comiste.
       </>
     ),
     visual: () => (
       <div class="flex gap-1">
-        <For each={['bg-leaf-bright', 'bg-leaf-bright', 'bg-leaf-bright', 'bg-cell', 'bg-cell', 'bg-cell']}>
-          {(color) => <span class={['h-6 w-6 rounded', color]} />}
+        <For each={Array.from({ length: ATTEMPTS_PER_DAY }, (_, i) => i + 1)}>
+          {(n) => (
+            <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-cell font-bold text-leaf-bright">
+              {n}
+            </span>
+          )}
         </For>
       </div>
     ),

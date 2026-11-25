@@ -11,6 +11,7 @@ export async function submitScore(input: {
   playerId: string;
   name: string;
   day: number;
+  attempt: number;
   actions: readonly Action[];
 }): Promise<SubmitResponse> {
   const response = await fetch('/api/scores', {

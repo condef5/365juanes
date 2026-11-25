@@ -12,3 +12,4 @@ To build a new component, also search `node_modules/@ui-sdk/solid/docs/core.md` 
 - `src/engine/` is the pure game: seeded daily puzzle, actions (place, chili, activate), matches, combos, items, scoring. The leaderboard server replays submitted moves through it, so scores can't be forged. Keep it free of DOM and Solid imports.
 - `server/index.ts` is the leaderboard (Bun + SQLite, one best-of-3 row per player per day). Vite proxies `/api` to it.
 - Run `bun run dev` (app on :5174) and `bun run dev:server` (API on :8787). `bun test src` runs the tests.
+- `scripts/render-brand-art.sh` regenerates the share image (`public/images/og.png`) and app icons from `scripts/brand-art.html` with headless Chrome. Set `VITE_SITE_URL` (see `.env`) before a production build so link previews get an absolute image URL.

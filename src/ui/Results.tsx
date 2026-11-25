@@ -95,7 +95,7 @@ export function Results(props: {
                 ? '¡Olla vacía!'
                 : props.summary.dayOver
                   ? 'Tu mejor olla de hoy'
-                  : 'Sin espacio en la selva'}
+                  : 'Se llenó el tablero'}
             </DialogTitle>
             <DialogDescription class="text-sm text-mist">
               {props.summary.canRetry

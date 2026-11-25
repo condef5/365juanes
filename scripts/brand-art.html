@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  @font-face { font-family: FiraCode; src: url('../public/assets/FiraCode-Regular.woff2'); }
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; }
+  body {
+    display: flex; align-items: center; justify-content: center; gap: 6vmin;
+    background: radial-gradient(ellipse at top, #24405a 0%, transparent 65%), #1e293b;
+    font-family: FiraCode, monospace; color: #f8fafc;
+  }
+  body.icon { flex-direction: column; gap: 4vmin; }
+  .board { display: grid; grid-template-columns: repeat(4, var(--c)); gap: calc(var(--c) * 0.08);
+    padding: calc(var(--c) * 0.08); background: #2a3752; border-radius: calc(var(--c) * 0.18); }
+  .cell { width: var(--c); height: var(--c); background: #354467; border-radius: calc(var(--c) * 0.1); position: relative; }
+  .cell > div { position: absolute; inset: 6%; background: url('../public/images/skin.webp');
+    background-size: cover; background-position-x: calc(var(--f) * 25%); }
+  .cell.glow { box-shadow: inset 0 0 0 calc(var(--c) * 0.06) #f1c40f; }
+  h1 { margin: 0; font-size: 11vh; line-height: 1; font-weight: 700; }
+  h1 b { color: #7ccf6f; }
+  p { margin: 2vh 0 0; font-size: 4.6vh; color: #b8c3d9; }
+  .icon h1 { display: none; }
+  .icon .text { display: none; }
+</style>
+</head>
+<body>
+  <div class="board" id="board"></div>
+  <div class="text">
+    <h1><b>365</b> juanes</h1>
+    <p>La olla del día.<br />Junta 3, encadena combos<br />y compite en el ranking.</p>
+  </div>
+  <script>
+    const icon = location.hash === '#icon';
+    document.body.classList.toggle('icon', icon);
+    document.body.style.setProperty('--c', icon ? '78vmin' : '15vh');
+    if (icon) document.getElementById('board').style.gridTemplateColumns = 'var(--c)';
+    const figures = icon ? [2] : [2, 2, 2, 1, 0, 3, 1, 2, 3, 0, 0, 1, 1, 3, 2, 0];
+    const glow = new Set(icon ? [] : [0, 1, 2]);
+    document.getElementById('board').innerHTML = figures
+      .map((f, i) => `<div class="cell${glow.has(i) ? ' glow' : ''}"><div style="--f:${f}"></div></div>`)
+      .join('');
+  </script>
+</body>
+</html>

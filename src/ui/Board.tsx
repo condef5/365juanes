@@ -42,17 +42,17 @@ export function Board(props: { game: DailyGame }) {
     };
   });
 
-  function hover(cell: number) {
+  function hover(cell: number, withSound = false) {
     if (hovered() === cell || game.busy()) return;
     setHovered(cell);
-    click('hover');
+    if (withSound) click('hover');
   }
 
   const willPlace = (event: PointerEvent, cell: number) => event.pointerType !== 'touch' || hovered() === cell;
 
   function release(event: PointerEvent, cell: number) {
     if (!willPlace(event, cell)) {
-      hover(cell);
+      hover(cell, true);
       return;
     }
     game.tapCell(cell);

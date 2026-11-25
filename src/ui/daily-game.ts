@@ -31,6 +31,7 @@ export function createDailyGame(
   const [chiliArmed, setChiliArmed] = createSignal(false);
   const [clearing, setClearing] = createSignal<Turn | null>(null);
   const [rejected, setRejected] = createSignal<readonly number[]>([]);
+  const [lockNudge, setLockNudge] = createSignal(false);
 
   const summary = createMemo(() => summarize(puzzle, dayPlay()));
   const state = createMemo(() => summary().current);
@@ -93,7 +94,8 @@ export function createDailyGame(
   function rotate() {
     if (busy()) return;
     if (!canRotate()) {
-      reject([]);
+      setLockNudge(true);
+      setTimeout(() => setLockNudge(false), 400);
       return;
     }
     click('rotate');
@@ -148,6 +150,7 @@ export function createDailyGame(
     chiliArmed,
     clearing,
     rejected,
+    lockNudge,
     currentPiece,
     upcomingPiece,
     eaten: eatenNow,

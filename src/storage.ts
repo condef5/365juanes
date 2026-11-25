@@ -30,6 +30,28 @@ export type DayResult = {
 
 export type History = Record<number, DayResult>;
 
+const count = (value: unknown, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+// Older builds saved points instead of juanes, so stored days may lack today's fields.
+export function parseHistory(raw: unknown): History {
+  if (typeof raw !== 'object' || raw === null) return {};
+  const history: History = {};
+  for (const [day, value] of Object.entries(raw)) {
+    if (!Number.isInteger(Number(day)) || typeof value !== 'object' || value === null) continue;
+    const entry = value as Record<string, unknown>;
+    history[Number(day)] = {
+      eaten: count(entry.eaten, 0),
+      bestCombo: count(entry.bestCombo, 0),
+      attempts: count(entry.attempts, 1),
+      submitted: count(entry.submitted, 0),
+      status: entry.status === 'complete' ? 'complete' : 'blocked',
+      ...(typeof entry.rank === 'number' ? { rank: entry.rank, total: count(entry.total, entry.rank) } : {}),
+    };
+  }
+  return history;
+}
+
 export const storage = {
   playerId(): string {
     const existing = read<string | null>('player-id', null);
@@ -42,7 +64,7 @@ export const storage = {
   setPlayerName: (name: string) => write('player-name', name),
   play: (day: number) => read<DayPlay>(`play:${day}`, []),
   setPlay: (day: number, play: DayPlay) => write(`play:${day}`, play),
-  history: () => read<History>('history', {}),
+  history: () => parseHistory(read<unknown>('history', {})),
   setHistory: (history: History) => write('history', history),
   tutorialSeen: () => read('tutorial-seen', false),
   setTutorialSeen: () => write('tutorial-seen', true),

@@ -7,45 +7,44 @@ import type { LeaderboardEntry, SubmitResponse } from '../src/leaderboard-types'
 const PORT = Number(process.env.PORT ?? 8787);
 const db = new Database(process.env.DB_PATH ?? 'selva.sqlite', { create: true });
 
-db.run(`CREATE TABLE IF NOT EXISTS daily_best (
+db.run(`CREATE TABLE IF NOT EXISTS attempts (
   player_id TEXT NOT NULL,
-  name TEXT NOT NULL,
   day INTEGER NOT NULL,
+  attempt INTEGER NOT NULL CHECK (attempt BETWEEN 1 AND ${ATTEMPTS_PER_DAY}),
+  name TEXT NOT NULL,
   eaten INTEGER NOT NULL,
   best_combo INTEGER NOT NULL,
   status TEXT NOT NULL,
-  attempts INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY (player_id, day)
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (player_id, day, attempt)
 )`);
-db.run('CREATE INDEX IF NOT EXISTS daily_best_rank ON daily_best (day, eaten DESC, best_combo DESC, updated_at)');
+
+const BEST_PER_PLAYER = `
+  WITH ranked AS (
+    SELECT player_id, name, eaten, best_combo, status, created_at,
+           ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY eaten DESC, best_combo DESC, created_at) AS pick,
+           COUNT(*) OVER (PARTITION BY player_id) AS attempts
+    FROM attempts WHERE day = ?1
+  ),
+  best AS (
+    SELECT *, RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank FROM ranked WHERE pick = 1
+  )`;
 
 const topQuery = db.query<LeaderboardEntry, [number]>(
-  `SELECT player_id AS playerId, name, eaten, best_combo AS bestCombo, status, attempts,
-          RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank
-   FROM daily_best WHERE day = ? ORDER BY eaten DESC, best_combo DESC, updated_at LIMIT 50`,
+  `${BEST_PER_PLAYER}
+   SELECT player_id AS playerId, name, eaten, best_combo AS bestCombo, status, attempts, rank
+   FROM best ORDER BY rank, created_at LIMIT 50`,
 );
-const rankQuery = db.query<{ rank: number; total: number }, [number, number, number]>(
-  `SELECT (SELECT COUNT(*) FROM daily_best
-           WHERE day = ?1 AND (eaten > ?2 OR (eaten = ?2 AND best_combo > ?3))) + 1 AS rank,
-          (SELECT COUNT(*) FROM daily_best WHERE day = ?1) AS total`,
+const standingQuery = db.query<SubmitResponse, [number, string]>(
+  `${BEST_PER_PLAYER}
+   SELECT eaten, attempts, rank, (SELECT COUNT(*) FROM best) AS total FROM best WHERE player_id = ?2`,
 );
-const existing = db.query<{ eaten: number; best_combo: number; attempts: number }, [string, number]>(
-  'SELECT eaten, best_combo, attempts FROM daily_best WHERE player_id = ? AND day = ?',
-);
-const upsert = db.query(
-  `INSERT INTO daily_best (player_id, name, day, eaten, best_combo, status, attempts, updated_at)
-   VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7)
-   ON CONFLICT (player_id, day) DO UPDATE SET
-     name = ?2,
-     attempts = attempts + 1,
-     eaten = CASE WHEN ?8 THEN ?4 ELSE eaten END,
-     best_combo = CASE WHEN ?8 THEN ?5 ELSE best_combo END,
-     status = CASE WHEN ?8 THEN ?6 ELSE status END,
-     updated_at = CASE WHEN ?8 THEN ?7 ELSE updated_at END`,
+const insertAttempt = db.query(
+  `INSERT OR IGNORE INTO attempts (player_id, day, attempt, name, eaten, best_combo, status, created_at)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 );
 
-type Submission = { playerId: string; name: string; day: number; actions: Action[] };
+type Submission = { playerId: string; name: string; day: number; attempt: number; actions: Action[] };
 
 const isCell = (cell: unknown): cell is number =>
   typeof cell === 'number' && Number.isInteger(cell) && cell >= 0 && cell < CELL_COUNT;
@@ -63,19 +62,22 @@ function parseAction(raw: unknown): Action | null {
 
 function parseSubmission(body: unknown): Submission | null {
   if (typeof body !== 'object' || body === null) return null;
-  const { playerId, name, day, actions } = body as Record<string, unknown>;
+  const { playerId, name, day, attempt, actions } = body as Record<string, unknown>;
   if (typeof playerId !== 'string' || !/^[\w-]{8,64}$/.test(playerId)) return null;
   if (typeof name !== 'string') return null;
   const cleanName = name.trim().slice(0, 16);
   if (cleanName.length < 2) return null;
   if (typeof day !== 'number' || !Array.isArray(actions) || actions.length > MAX_PIECES * 2) return null;
+  if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > ATTEMPTS_PER_DAY) {
+    return null;
+  }
   const parsed: Action[] = [];
   for (const raw of actions) {
     const action = parseAction(raw);
     if (!action) return null;
     parsed.push(action);
   }
-  return { playerId, name: cleanName, day, actions: parsed };
+  return { playerId, name: cleanName, day, attempt, actions: parsed };
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -102,23 +104,18 @@ Bun.serve({
         if (!state) return json({ error: 'illegal action' }, 422);
         if (state.status === 'playing') return json({ error: 'game not finished' }, 422);
 
-        const previous = existing.get(submission.playerId, submission.day);
-        if (previous && previous.attempts >= ATTEMPTS_PER_DAY) return json({ error: 'no attempts left' }, 409);
-        const ate = POT_SIZE - state.remaining;
-        const improves = !previous || ate > previous.eaten || (ate === previous.eaten && state.bestCombo > previous.best_combo);
-        upsert.run(
+        // INSERT OR IGNORE makes a resent attempt (say, after a timeout) a no-op instead of a second attempt.
+        insertAttempt.run(
           submission.playerId,
-          submission.name,
           submission.day,
-          ate,
+          submission.attempt,
+          submission.name,
+          POT_SIZE - state.remaining,
           state.bestCombo,
           state.status,
           Date.now(),
-          improves ? 1 : 0,
         );
-        const stored = existing.get(submission.playerId, submission.day)!;
-        const { rank, total } = rankQuery.get(submission.day, stored.eaten, stored.best_combo)!;
-        return json({ eaten: stored.eaten, attempts: stored.attempts, rank, total } satisfies SubmitResponse);
+        return json(standingQuery.get(submission.day, submission.playerId)!);
       },
     },
   },

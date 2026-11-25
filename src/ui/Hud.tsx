@@ -63,7 +63,8 @@ export function Tray(props: { game: DailyGame }) {
         {(piece) => (
           <button
             type="button"
-            class="push relative h-[132px] w-[132px]"
+            class="push relative h-[min(132px,17dvh)] w-[min(132px,17dvh)] shrink-0 p-0"
+            data-nudge={game.lockNudge() ? '' : undefined}
             aria-label={
               game.canRotate()
                 ? `Girar ficha, ahora ${game.orientation()}`
@@ -71,7 +72,7 @@ export function Tray(props: { game: DailyGame }) {
             }
             onClick={() => game.rotate()}
           >
-            <Piece piece={piece()} orientation={game.orientation()} size="56px" />
+            <Piece piece={piece()} orientation={game.orientation()} size="min(56px, 7dvh)" />
             <Show when={!game.canRotate()}>
               <LockIcon size={14} class="absolute right-2 top-2 text-mist" />
             </Show>
@@ -80,9 +81,9 @@ export function Tray(props: { game: DailyGame }) {
       </Show>
       <div class="flex w-24 flex-col items-center gap-1 text-xs text-mist" aria-label="Siguiente ficha">
         <span>Siguiente</span>
-        <div class="flex h-14 w-20 items-center justify-center rounded-lg bg-board/70">
+        <div class="flex h-[min(80px,10dvh)] w-24 items-center justify-center rounded-lg bg-board/70">
           <Show when={game.canPeek() && game.upcomingPiece()} fallback={<span class="text-2xl font-bold">?</span>}>
-            {(next) => <Piece piece={next().figures} orientation={next().orientation} size="22px" />}
+            {(next) => <Piece piece={next().figures} orientation={next().orientation} size="min(32px, 4dvh)" />}
           </Show>
         </div>
         <Show when={game.canRotate()}>

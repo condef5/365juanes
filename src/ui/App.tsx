@@ -50,7 +50,7 @@ export function App() {
     const { finished } = summarize(game.puzzle, play);
     let sent = history()[day]?.submitted ?? 0;
     for (; sent < finished.length; sent++) {
-      const response = await submitScore({ playerId, name, day, actions: play[sent]! });
+      const response = await submitScore({ playerId, name, day, attempt: sent + 1, actions: play[sent]! });
       saveResult({ submitted: sent + 1, rank: response.rank, total: response.total });
     }
     setPlayerName(name);
@@ -102,7 +102,7 @@ export function App() {
   });
 
   return (
-    <main class="mx-auto flex min-h-dvh max-w-md flex-col items-center gap-4 px-4 pb-8 pt-3">
+    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-3 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
       <header class="flex w-full items-center justify-between">
         <button
           type="button"
@@ -149,7 +149,9 @@ export function App() {
       </header>
 
       <Hud game={game} />
-      <Board game={game} />
+      <div class="board-area">
+        <Board game={game} />
+      </div>
 
       <Show
         when={game.finished()}

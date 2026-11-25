@@ -39,7 +39,6 @@
   --ui-font-sans: 'FiraCode', ui-monospace, monospace;
   --ui-font-size: 0.875rem;
 
-  --cell-size: min(60px, calc((100vw - 64px) / 6));
   --board-gap: 4px;
 }
 
@@ -61,7 +60,22 @@ body {
   background-position-x: calc(var(--figure) * 25%);
 }
 
+.board-area {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .board {
+  --cell-size: min(
+    96px,
+    calc((100cqw - 7 * var(--board-gap)) / 6),
+    calc((100cqh - 7 * var(--board-gap)) / 6)
+  );
   display: grid;
   grid-template-columns: repeat(6, var(--cell-size));
   grid-template-rows: repeat(6, var(--cell-size));
@@ -351,4 +365,8 @@ body {
 [data-slot='dialog-content'].results {
   width: min(30rem, calc(100vw - 24px));
   padding: 1.5rem;
+}
+
+.push[data-nudge] {
+  animation: shake 0.4s;
 }

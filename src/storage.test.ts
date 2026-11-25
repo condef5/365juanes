@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type DayResult, statsFrom } from './storage';
+import { type DayResult, parseHistory, statsFrom } from './storage';
 
 const played = (eaten: number): DayResult => ({ eaten, bestCombo: 1, attempts: 1, submitted: 0, status: 'complete' });
 
@@ -18,4 +18,11 @@ test('counts the current streak only while it reaches today or yesterday', () =>
 
 test('starts empty', () => {
   expect(statsFrom({}, 4)).toEqual({ played: 0, completed: 0, bestEaten: 0, currentStreak: 0, maxStreak: 0 });
+});
+
+test('reads days saved by older builds without producing NaN', () => {
+  const history = parseHistory({ 1: { score: 420, bestCombo: 2, status: 'blocked' }, 2: played(80), junk: 5 });
+  expect(history[1]).toEqual({ eaten: 0, bestCombo: 2, attempts: 1, submitted: 0, status: 'blocked' });
+  expect(statsFrom(history, 2).bestEaten).toBe(80);
+  expect(parseHistory(null)).toEqual({});
 });
