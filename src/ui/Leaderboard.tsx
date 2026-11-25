@@ -1,0 +1,127 @@
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from '@ui-sdk/solid/dialog';
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
+import { createMemo, Errored, For, Loading, Show } from 'solid-js';
+import { fetchLeaderboard } from '../api';
+import { clicky } from '../sound';
+import { CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
+import { type History, statsFrom } from '../storage';
+
+function Ranking(props: { day: number; playerId: string }) {
+  const entries = createMemo(() => fetchLeaderboard(props.day));
+  return (
+    <Errored fallback={<p class="py-6 text-center text-mist">No se pudo cargar el ranking.</p>}>
+      <Loading fallback={<p class="py-6 text-center text-mist">Cargando…</p>}>
+        <Show
+          when={entries().length > 0}
+          fallback={<p class="py-6 text-center text-mist">Nadie ha jugado el #{props.day} todavía.</p>}
+        >
+          <ol class="flex flex-col gap-1">
+            <For each={entries()} keyed={(e) => e.playerId}>
+              {(entry) => (
+                <li
+                  class={[
+                    'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
+                    entry().playerId === props.playerId ? 'bg-leaf/30 ring-1 ring-leaf-bright' : 'bg-board',
+                  ]}
+                >
+                  <Show when={entry().rank <= 3} fallback={<span class="text-center text-mist">{entry().rank}</span>}>
+                    <span class="medal" data-rank={entry().rank}>
+                      {entry().rank}
+                    </span>
+                  </Show>
+                  <span class="truncate">
+                    {entry().name}
+                    {entry().playerId === props.playerId ? ' (tú)' : ''}
+                  </span>
+                  <span class="flex items-center gap-2 text-xs">
+                    <span class="flex items-center gap-0.5 text-ember">
+                      <FlameIcon size={12} />x{entry().bestCombo}
+                    </span>
+                  </span>
+                  <span class="flex items-center justify-end gap-1 font-bold tabular-nums">
+                    <PotIcon size={14} class="text-corn" />
+                    {entry().eaten}
+                  </span>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
+      </Loading>
+    </Errored>
+  );
+}
+
+export function StatsGrid(props: { history: History; today: number }) {
+  const stats = createMemo(() => statsFrom(props.history, props.today));
+  const items = () => [
+    { label: 'Jugados', value: stats().played },
+    { label: 'Racha', value: stats().currentStreak },
+    { label: 'Mejor racha', value: stats().maxStreak },
+    { label: 'Récord', value: stats().bestEaten },
+  ];
+  return (
+    <dl class="grid grid-cols-4 divide-x divide-cell rounded-xl bg-board py-3 text-center">
+      <For each={items()} keyed={(i) => i.label}>
+        {(item) => (
+          <div class="flex flex-col-reverse gap-0.5 px-1">
+            <dt class="text-[11px] leading-tight text-mist">{item().label}</dt>
+            <dd class="text-2xl font-bold tabular-nums">{item().value}</dd>
+          </div>
+        )}
+      </For>
+    </dl>
+  );
+}
+
+export function Leaderboard(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  day: number;
+  playerId: string;
+  history: History;
+}) {
+  return (
+    <Dialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
+      <DialogBackdrop />
+      <DialogContent>
+        <div class="flex flex-col gap-4">
+          <DialogTitle class="flex items-center gap-2 text-lg font-bold">
+            <TrophyIcon class="text-corn" /> Ranking
+          </DialogTitle>
+          <Tabs defaultValue="today">
+            <TabsList aria-label="Ranking por día">
+              <TabsTab value="today">Hoy #{props.day}</TabsTab>
+              <Show when={props.day > 1}>
+                <TabsTab value="yesterday">Ayer</TabsTab>
+              </Show>
+              <TabsTab value="stats">Tus stats</TabsTab>
+            </TabsList>
+            <TabsPanel value="today" class="pt-3">
+              <Show when={props.open}>
+                <Ranking day={props.day} playerId={props.playerId} />
+              </Show>
+            </TabsPanel>
+            <TabsPanel value="yesterday" class="pt-3">
+              <Show when={props.open && props.day > 1}>
+                <Ranking day={props.day - 1} playerId={props.playerId} />
+              </Show>
+            </TabsPanel>
+            <TabsPanel value="stats" class="pt-3">
+              <StatsGrid history={props.history} today={props.day} />
+            </TabsPanel>
+          </Tabs>
+        </div>
+        <DialogClose aria-label="Cerrar" class="push" data-shape="round" ref={clicky()}>
+          <CloseIcon size={18} />
+        </DialogClose>
+      </DialogContent>
+    </Dialog>
+  );
+}

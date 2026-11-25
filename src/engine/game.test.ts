@@ -1,0 +1,201 @@
+import { describe, expect, test } from 'bun:test';
+import { dayNumber, msUntilNextDay } from './day';
+import {
+  type Action,
+  applyAction,
+  BOARD_SIZE,
+  type Board,
+  chiliArea,
+  dealtOrientation,
+  type Figure,
+  findMatches,
+  initialState,
+  ITEM_TURNS,
+  type Orientation,
+  type Piece,
+  POT_SIZE,
+  type Puzzle,
+  placementCells,
+  puzzleFor,
+  replay,
+  STARTING_KIT,
+} from './game';
+
+const at = (row: number, col: number) => row * BOARD_SIZE + col;
+const piece = (a: Figure, b: Figure, orientation: Orientation = 'horizontal'): Piece => ({
+  figures: [a, b],
+  orientation,
+});
+const puzzleOf = (...pieces: Piece[]): Puzzle => ({ day: 1, pieces });
+const h = (cell: number): Action => ({ type: 'place', cell, orientation: 'horizontal' });
+const v = (cell: number): Action => ({ type: 'place', cell, orientation: 'vertical' });
+
+describe('puzzleFor', () => {
+  test('gives everyone the same pieces and orientations on the same day', () => {
+    expect(puzzleFor(12)).toEqual(puzzleFor(12));
+    expect(puzzleFor(12).pieces).not.toEqual(puzzleFor(13).pieces);
+  });
+});
+
+describe('placementCells', () => {
+  test('flips a piece back onto the board at the right and bottom edges', () => {
+    expect(placementCells(at(0, 5), 'horizontal')).toEqual([at(0, 4), at(0, 5)]);
+    expect(placementCells(at(5, 0), 'vertical')).toEqual([at(4, 0), at(5, 0)]);
+    expect(placementCells(36, 'vertical')).toBeNull();
+  });
+});
+
+describe('findMatches', () => {
+  test('finds three or more in a row and in a column', () => {
+    const board: (Figure | null)[] = Array(36).fill(null);
+    board[at(0, 0)] = board[at(0, 1)] = board[at(0, 2)] = board[at(0, 3)] = 1;
+    board[at(1, 5)] = board[at(2, 5)] = board[at(3, 5)] = 2;
+    expect(findMatches(board)).toEqual({
+      cells: [at(0, 0), at(0, 1), at(0, 2), at(0, 3), at(1, 5), at(2, 5), at(3, 5)],
+      lines: 2,
+    });
+  });
+
+  test('ignores pairs and empty runs', () => {
+    const board: Board = Array(36).fill(null).map((_, i) => (i < 2 ? 3 : null));
+    expect(findMatches(board)).toEqual({ cells: [], lines: 0 });
+  });
+});
+
+describe('placing pieces', () => {
+  test('starts with the full pot and the daily kit', () => {
+    expect(initialState().remaining).toBe(POT_SIZE);
+    expect(initialState().inventory).toEqual(STARTING_KIT);
+  });
+
+  test('only accepts the dealt orientation without a rotate item', () => {
+    const puzzle = puzzleOf(piece(0, 1, 'vertical'), piece(2, 3));
+    expect(applyAction(initialState(), puzzle, h(0))).toBeNull();
+    expect(applyAction(initialState(), puzzle, v(0))).not.toBeNull();
+  });
+
+  test('accepts either orientation for the next turns after activating rotate', () => {
+    const puzzle = puzzleOf(...Array.from({ length: 8 }, () => piece(0, 1, 'vertical')));
+    let state = applyAction(initialState(), puzzle, { type: 'activate', item: 'rotate' })!;
+    expect(state.inventory.rotate).toBe(0);
+    expect(state.rotateTurns).toBe(ITEM_TURNS);
+    state = applyAction(state, puzzle, h(0))!;
+    expect(state.rotateTurns).toBe(ITEM_TURNS - 1);
+    expect(applyAction(state, puzzle, { type: 'activate', item: 'rotate' })).toBeNull();
+  });
+
+  test('turns the piece when its dealt orientation fits nowhere', () => {
+    const board: (Figure | null)[] = Array(36).fill(null);
+    for (let i = 0; i < 36; i++) if (i % 2 === 1) board[i] = ((i % 4) + Math.floor(i / 6)) % 4 as Figure;
+    const state = { ...initialState(), board };
+    expect(dealtOrientation(state, puzzleOf(piece(0, 1, 'horizontal')))).toBe('vertical');
+  });
+
+  test('eats cleared foods from the pot', () => {
+    const puzzle = puzzleOf(piece(0, 0), piece(0, 1), piece(2, 3));
+    const state = replay(puzzle, [h(at(0, 0)), h(at(0, 2))])!;
+    expect(state.turns.at(-1)).toMatchObject({ kind: 'place', cleared: [0, 1, 2] });
+    expect(state.remaining).toBe(POT_SIZE - 3);
+  });
+
+  test('counts back-to-back clears as a combo and resets it on a miss', () => {
+    const puzzle = puzzleOf(piece(0, 0), piece(2, 2), piece(0, 1), piece(2, 3), piece(3, 3));
+    let state = replay(puzzle, [h(at(0, 0)), h(at(2, 0)), h(at(0, 2)), h(at(2, 2))])!;
+    expect(state.combo).toBe(2);
+    state = applyAction(state, puzzle, h(at(4, 0)))!;
+    expect(state.combo).toBe(0);
+    expect(state.bestCombo).toBe(2);
+  });
+
+  test('clears a row and a column with one piece', () => {
+    const puzzle = puzzleOf(piece(1, 1), piece(1, 1, 'vertical'), piece(1, 1, 'vertical'), piece(0, 2));
+    const state = replay(puzzle, [h(at(0, 1)), v(at(2, 0)), v(at(0, 0))])!;
+    expect(state.turns.at(-1)).toMatchObject({ lines: 2 });
+    expect(state.remaining).toBe(POT_SIZE - 6);
+  });
+
+  test('awards an item on every fifth consecutive clear', () => {
+    const rows: Figure[] = [0, 1, 2, 3, 0];
+    const puzzle = puzzleOf(
+      ...rows.map((f) => piece(f, f)),
+      ...rows.map((f) => piece(f, ((f + 1) % 4) as Figure)),
+    );
+    const state = replay(puzzle, [...rows.map((_, r) => h(at(r, 0))), ...rows.map((_, r) => h(at(r, 2)))])!;
+    expect(state.combo).toBe(5);
+    expect(state.turns.at(-1)).toMatchObject({ kind: 'place', reward: expect.any(String) });
+    const items = state.inventory.chili + state.inventory.peek + state.inventory.rotate;
+    expect(items).toBe(STARTING_KIT.chili + STARTING_KIT.peek + STARTING_KIT.rotate + 1);
+  });
+});
+
+describe('items', () => {
+  test('a chili burns the 3x3 area around a cell and eats what was there', () => {
+    expect(chiliArea(at(0, 0))).toEqual([at(0, 0), at(0, 1), at(1, 0), at(1, 1)]);
+    const puzzle = puzzleOf(piece(0, 1), piece(2, 3));
+    let state = applyAction(initialState(), puzzle, h(at(0, 0)))!;
+    state = applyAction(state, puzzle, { type: 'chili', cell: at(1, 1) })!;
+    expect(state.board.every((c) => c === null)).toBe(true);
+    expect(state.remaining).toBe(POT_SIZE - 2);
+    expect(state.inventory.chili).toBe(STARTING_KIT.chili - 1);
+    expect(state.pieceIndex).toBe(1);
+  });
+
+  test('a chili on an empty area is rejected and not spent', () => {
+    expect(applyAction(initialState(), puzzleOf(piece(0, 1)), { type: 'chili', cell: 0 })).toBeNull();
+  });
+
+  test('peek lasts five placements', () => {
+    const puzzle = puzzleOf(...Array.from({ length: 6 }, (_, i) => piece((i % 4) as Figure, ((i + 1) % 4) as Figure)));
+    let state = applyAction(initialState(), puzzle, { type: 'activate', item: 'peek' })!;
+    for (let i = 0; i < 5; i++) state = applyAction(state, puzzle, h(at(i, 0)))!;
+    expect(state.peekTurns).toBe(0);
+  });
+});
+
+describe('ending', () => {
+  test('stays playing while a chili can free a full board, then blocks', () => {
+    const pieces: Piece[] = Array.from({ length: 18 }, (_, i) => {
+      const row = Math.floor(i / 3);
+      const a = ((row % 2) * 2) as Figure;
+      const b = ((row % 2) * 2 + 1) as Figure;
+      return piece(i % 3 === 1 ? b : a, i % 3 === 1 ? a : b);
+    });
+    pieces.push(piece(0, 0), piece(0, 0));
+    const fill = Array.from({ length: 18 }, (_, i) => h(Math.floor(i / 3) * 6 + (i % 3) * 2));
+    const full = replay(puzzleOf(...pieces), fill)!;
+    expect(full.status).toBe('playing');
+
+    const noChili = replay(puzzleOf(...pieces), [...fill])!;
+    const drained = { ...noChili, inventory: { ...noChili.inventory, chili: 0 } };
+    expect(applyAction(drained, puzzleOf(...pieces), { type: 'activate', item: 'peek' })!.status).toBe('blocked');
+  });
+
+  test('emptying the pot completes the attempt', () => {
+    const puzzle = puzzleOf(piece(0, 0), piece(0, 1), piece(2, 3));
+    const nearlyDone = { ...initialState(), remaining: 3 };
+    let state = applyAction(nearlyDone, puzzle, h(at(0, 0)))!;
+    state = applyAction(state, puzzle, h(at(0, 2)))!;
+    expect(state.status).toBe('complete');
+    expect(state.remaining).toBe(0);
+  });
+});
+
+describe('replay', () => {
+  test('rebuilds the same state from the same actions and rejects illegal ones', () => {
+    const puzzle = puzzleFor(3);
+    const first = puzzle.pieces[0]!.orientation;
+    const actions: Action[] = [{ type: 'place', cell: 0, orientation: first }];
+    expect(replay(puzzle, actions)).toEqual(replay(puzzle, actions));
+    expect(replay(puzzle, [...actions, ...actions])).toBeNull();
+  });
+});
+
+describe('dayNumber', () => {
+  test('starts at 1 on launch day in Lima and rolls over at Lima midnight', () => {
+    const launchMidnightLima = Date.UTC(2026, 10, 25, 5);
+    expect(dayNumber(launchMidnightLima)).toBe(1);
+    expect(dayNumber(launchMidnightLima - 1)).toBe(0);
+    expect(dayNumber(launchMidnightLima + 86_400_000)).toBe(2);
+    expect(msUntilNextDay(launchMidnightLima + 1000)).toBe(86_400_000 - 1000);
+  });
+});

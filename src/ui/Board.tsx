@@ -1,0 +1,154 @@
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { BOARD_SIZE, canPlace, chiliArea, FIGURES, placementCells } from '../engine/game';
+import { click } from '../sound';
+import type { DailyGame } from './daily-game';
+
+function cellLabel(index: number, figure: number | null) {
+  const row = Math.floor(index / BOARD_SIZE) + 1;
+  const col = (index % BOARD_SIZE) + 1;
+  const content = figure === null ? 'vacía' : FIGURES[figure];
+  return `Fila ${row}, columna ${col}, ${content}`;
+}
+
+export function Board(props: { game: DailyGame }) {
+  const game = props.game;
+  const [hovered, setHovered] = createSignal<number | null>(null);
+  const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, i) => i);
+
+  const preview = createMemo(() => {
+    const cell = hovered();
+    if (cell === null || game.busy()) return null;
+    if (game.chiliArmed()) {
+      const area = chiliArea(cell);
+      return { cells: area, ok: area.some((c) => game.board()[c] !== null), chili: true };
+    }
+    const target = placementCells(cell, game.orientation());
+    if (!target) return null;
+    return { cells: target, ok: canPlace(game.board(), cell, game.orientation()), chili: false };
+  });
+
+  const floatAt = createMemo(() => {
+    const turn = game.clearing();
+    if (!turn || turn.cleared.length === 0) return null;
+    const avg = (pick: (c: number) => number) =>
+      turn.cleared.reduce((sum, c) => sum + pick(c), 0) / turn.cleared.length;
+    return {
+      x: `${((avg((c) => c % BOARD_SIZE) + 0.5) / BOARD_SIZE) * 100}%`,
+      y: `${((avg((c) => Math.floor(c / BOARD_SIZE)) + 0.5) / BOARD_SIZE) * 100}%`,
+      label: `+${turn.cleared.length}`,
+      chili: turn.kind === 'chili',
+      combo: turn.kind === 'place' ? turn.combo : 0,
+      lines: turn.kind === 'place' ? turn.lines : 0,
+    };
+  });
+
+  function hover(cell: number) {
+    if (hovered() === cell || game.busy()) return;
+    setHovered(cell);
+    click('hover');
+  }
+
+  const willPlace = (event: PointerEvent, cell: number) => event.pointerType !== 'touch' || hovered() === cell;
+
+  function release(event: PointerEvent, cell: number) {
+    if (!willPlace(event, cell)) {
+      hover(cell);
+      return;
+    }
+    game.tapCell(cell);
+  }
+
+  function onKeyDown(event: KeyboardEvent, cell: number) {
+    const moves: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -BOARD_SIZE,
+      ArrowDown: BOARD_SIZE,
+    };
+    const delta = moves[event.key];
+    if (delta === undefined) return;
+    event.preventDefault();
+    const target = cell + delta;
+    const sameRow = Math.floor(target / BOARD_SIZE) === Math.floor(cell / BOARD_SIZE);
+    if (target < 0 || target >= BOARD_SIZE * BOARD_SIZE || (Math.abs(delta) === 1 && !sameRow)) return;
+    document.querySelector<HTMLButtonElement>(`[data-cell="${target}"]`)?.focus();
+  }
+
+  return (
+    <div
+      class="board"
+      data-shake={floatAt()?.chili || (floatAt()?.combo ?? 0) >= 3 ? 'true' : 'false'}
+      data-chili={game.chiliArmed() ? '' : undefined}
+      onPointerLeave={(event) => event.pointerType !== 'touch' && setHovered(null)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        game.rotate();
+      }}
+    >
+      <For each={cells}>
+        {(index) => {
+          const figure = () => game.board()[index] ?? null;
+          const previewState = () => {
+            const p = preview();
+            if (!p || !p.cells.includes(index)) return undefined;
+            if (p.chili) return p.ok ? 'chili' : 'blocked';
+            return p.ok ? 'ok' : 'blocked';
+          };
+          const ghostFigure = () => {
+            const p = preview();
+            const piece = game.currentPiece();
+            if (!p?.ok || p.chili || !piece) return null;
+            const slot = p.cells.indexOf(index);
+            return slot === -1 ? null : piece[slot]!;
+          };
+          return (
+            <button
+              type="button"
+              class="cell"
+              data-cell={index}
+              data-preview={previewState()}
+              data-invalid={game.rejected().includes(index) ? '' : undefined}
+              data-clearing={game.clearing()?.cleared.includes(index) ? '' : undefined}
+              aria-label={cellLabel(index, figure())}
+              disabled={game.state().status !== 'playing'}
+              onPointerEnter={(event) => event.pointerType !== 'touch' && hover(index)}
+              onPointerDown={(event) => !game.busy() && willPlace(event, index) && click('place', 'press')}
+              onPointerUp={(event) => release(event, index)}
+              onFocus={() => hover(index)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  if (!event.repeat) click('place', 'press');
+                  game.tapCell(index);
+                } else {
+                  onKeyDown(event, index);
+                }
+              }}
+            >
+              <Show when={figure() !== null}>
+                <div class="sprite" style={{ '--figure': figure() ?? 0 }} />
+              </Show>
+              <Show when={ghostFigure() !== null}>
+                <div class="sprite ghost" style={{ '--figure': ghostFigure() ?? 0 }} />
+              </Show>
+            </button>
+          );
+        }}
+      </For>
+      <Show when={floatAt()}>
+        {(f) => (
+          <div class="float-score" style={{ '--x': f().x, '--y': f().y }}>
+            <div class={['text-2xl', f().chili ? 'text-red-400' : 'text-corn']}>{f().label}</div>
+            <Show when={f().combo > 1 || f().lines > 1}>
+              <div class="text-sm text-ember">
+                {f().combo > 1 ? `COMBO x${f().combo}` : ''}
+                {f().combo > 1 && f().lines > 1 ? ' · ' : ''}
+                {f().lines > 1 ? `${f().lines} líneas` : ''}
+              </div>
+            </Show>
+          </div>
+        )}
+      </Show>
+    </div>
+  );
+}

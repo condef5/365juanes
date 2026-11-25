@@ -1,0 +1,164 @@
+import { createMemo, createSignal } from 'solid-js';
+import { type DayPlay, isValidPlay, summarize } from '../engine/attempts';
+import {
+  type Action,
+  applyAction,
+  dealtOrientation,
+  eaten,
+  type GameState,
+  type Item,
+  type Orientation,
+  puzzleFor,
+  type Turn,
+} from '../engine/game';
+import { click, comboChime, play } from '../sound';
+import { storage } from '../storage';
+
+export const CLEAR_ANIMATION_MS = 550;
+
+function restorePlay(day: number): DayPlay {
+  const saved = storage.play(day);
+  return isValidPlay(puzzleFor(day), saved) ? saved : [];
+}
+
+export function createDailyGame(
+  day: number,
+  events: { onAttemptEnd: (state: GameState) => void; onReward: (item: Item) => void },
+) {
+  const puzzle = puzzleFor(day);
+  const [dayPlay, setDayPlay] = createSignal<DayPlay>(restorePlay(day));
+  const [chosenOrientation, setChosenOrientation] = createSignal<Orientation | null>(null);
+  const [chiliArmed, setChiliArmed] = createSignal(false);
+  const [clearing, setClearing] = createSignal<Turn | null>(null);
+  const [rejected, setRejected] = createSignal<readonly number[]>([]);
+
+  const summary = createMemo(() => summarize(puzzle, dayPlay()));
+  const state = createMemo(() => summary().current);
+  const board = createMemo(() => clearing()?.boardBeforeClear ?? state().board);
+  const canRotate = createMemo(() => state().rotateTurns > 0);
+  const canPeek = createMemo(() => state().peekTurns > 0);
+  const orientation = createMemo<Orientation>(() => {
+    const dealt = dealtOrientation(state(), puzzle);
+    return canRotate() ? (chosenOrientation() ?? dealt) : dealt;
+  });
+  const currentPiece = createMemo(() => puzzle.pieces[state().pieceIndex]?.figures ?? null);
+  const upcomingPiece = createMemo(() => puzzle.pieces[state().pieceIndex + 1] ?? null);
+  const eatenNow = createMemo(() => eaten(state()));
+  const finished = createMemo(() => state().status !== 'playing' && clearing() === null);
+  const busy = () => clearing() !== null || state().status !== 'playing';
+
+  function savePlay(next: DayPlay) {
+    setDayPlay(next);
+    storage.setPlay(day, next);
+  }
+
+  function reject(cells: readonly number[]) {
+    click('invalid');
+    setRejected(cells);
+    setTimeout(() => setRejected([]), 400);
+  }
+
+  function commit(action: Action): GameState | null {
+    const next = applyAction(state(), puzzle, action);
+    if (!next) return null;
+    const attempts = dayPlay().length === 0 ? [[]] : dayPlay();
+    savePlay([...attempts.slice(0, -1), [...attempts.at(-1)!, action]]);
+    return next;
+  }
+
+  function settleTurn(next: GameState) {
+    setClearing(null);
+    if (next.status === 'playing') return;
+    play(next.status === 'complete' ? 'win' : 'lose');
+    events.onAttemptEnd(next);
+  }
+
+  function animate(next: GameState, turn: Turn) {
+    if (turn.cleared.length === 0) {
+      settleTurn(next);
+      return;
+    }
+    setClearing(turn);
+    setTimeout(() => settleTurn(next), CLEAR_ANIMATION_MS);
+  }
+
+  function newAttempt() {
+    if (!summary().canRetry) return;
+    click('soundOn');
+    setChosenOrientation(null);
+    setChiliArmed(false);
+    savePlay([...dayPlay(), []]);
+  }
+
+  function rotate() {
+    if (busy()) return;
+    if (!canRotate()) {
+      reject([]);
+      return;
+    }
+    click('rotate');
+    setChosenOrientation(orientation() === 'horizontal' ? 'vertical' : 'horizontal');
+  }
+
+  function activate(item: 'peek' | 'rotate') {
+    if (busy() || !commit({ type: 'activate', item })) return;
+    click('soundOn');
+  }
+
+  function toggleChili() {
+    if (busy() || state().inventory.chili === 0) return;
+    click(chiliArmed() ? 'ui' : 'rotate');
+    setChiliArmed(!chiliArmed());
+  }
+
+  function tapCell(cell: number) {
+    if (busy()) return;
+    if (chiliArmed()) {
+      const next = commit({ type: 'chili', cell });
+      if (!next) return reject([cell]);
+      setChiliArmed(false);
+      play('match', 0.7);
+      animate(next, next.turns.at(-1)!);
+      return;
+    }
+
+    const next = commit({ type: 'place', cell, orientation: orientation() });
+    if (!next) return reject([cell]);
+    setChosenOrientation(null);
+    click('place', 'release');
+    const turn = next.turns.at(-1)!;
+    if (turn.kind === 'place' && turn.cleared.length > 0) {
+      play('match');
+      comboChime(turn.combo + turn.lines - 1);
+    }
+    if (turn.kind === 'place' && turn.reward) events.onReward(turn.reward);
+    animate(next, turn);
+  }
+
+  return {
+    day,
+    puzzle,
+    dayPlay,
+    summary,
+    state,
+    board,
+    orientation,
+    canRotate,
+    canPeek,
+    chiliArmed,
+    clearing,
+    rejected,
+    currentPiece,
+    upcomingPiece,
+    eaten: eatenNow,
+    finished,
+    busy,
+    newAttempt,
+    rotate,
+    activate,
+    toggleChili,
+    tapCell,
+  };
+}
+
+export type DailyGame = ReturnType<typeof createDailyGame>;

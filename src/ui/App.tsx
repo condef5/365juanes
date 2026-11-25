@@ -1,0 +1,223 @@
+import { Toast, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
+import { createSignal, onSettled, Show } from 'solid-js';
+import { submitScore } from '../api';
+import { dayNumber } from '../engine/day';
+import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
+import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
+import { shareText } from '../share';
+import { clicky, preload, setMuted } from '../sound';
+import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
+import { type DayResult, storage } from '../storage';
+import { Board } from './Board';
+import { createDailyGame } from './daily-game';
+import { Hud, ItemBar, Tray } from './Hud';
+import { Leaderboard } from './Leaderboard';
+import { Results } from './Results';
+import { Tutorial } from './Tutorial';
+
+export function App() {
+  const day = dayNumber();
+  const game = createDailyGame(day, { onAttemptEnd: endAttempt, onReward: announceReward });
+  const playerId = storage.playerId();
+
+  const [history, setHistory] = createSignal(storage.history());
+  const [playerName, setPlayerName] = createSignal(storage.playerName());
+  const [tutorialOpen, setTutorialOpen] = createSignal(!storage.tutorialSeen());
+  const [resultsOpen, setResultsOpen] = createSignal(false);
+  const [rankingOpen, setRankingOpen] = createSignal(false);
+  const [muted, setMutedSignal] = createSignal(storage.muted());
+
+  function saveResult(patch: Partial<DayResult>) {
+    const { best, finished } = summarize(game.puzzle, storage.play(day));
+    if (!best) return;
+    const previous = history()[day];
+    const result: DayResult = {
+      submitted: 0,
+      ...previous,
+      eaten: eaten(best),
+      bestCombo: best.bestCombo,
+      status: best.status === 'complete' ? 'complete' : 'blocked',
+      attempts: finished.length,
+      ...patch,
+    };
+    const next = { ...history(), [day]: result };
+    setHistory(next);
+    storage.setHistory(next);
+  }
+
+  async function submitPending(name: string) {
+    const play = storage.play(day);
+    const { finished } = summarize(game.puzzle, play);
+    let sent = history()[day]?.submitted ?? 0;
+    for (; sent < finished.length; sent++) {
+      const response = await submitScore({ playerId, name, day, actions: play[sent]! });
+      saveResult({ submitted: sent + 1, rank: response.rank, total: response.total });
+    }
+    setPlayerName(name);
+    storage.setPlayerName(name);
+  }
+
+  function endAttempt() {
+    saveResult({});
+    setTimeout(() => setResultsOpen(true), 700);
+    if (playerName()) submitPending(playerName()).catch(() => {});
+  }
+
+  function retry() {
+    setResultsOpen(false);
+    game.newAttempt();
+  }
+
+  function announceReward(item: Item) {
+    const names: Record<Item, string> = {
+      chili: 'un picante',
+      peek: `una vista ×${ITEM_TURNS}`,
+      rotate: `un giro ×${ITEM_TURNS}`,
+    };
+    toast(`¡Combo! Ganaste ${names[item]}`, { description: 'Úsalo desde la barra de ítems.' });
+  }
+
+  async function share() {
+    const { best } = game.summary();
+    if (!best) return;
+    const text = shareText(day, best, game.summary().finished.length, location.origin);
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ text });
+      } else {
+        await navigator.clipboard.writeText(text);
+        toast('¡Copiado!', { description: 'Pégalo en tu grupo y reta a tus amigos.' });
+      }
+    } catch {}
+  }
+
+  onSettled(() => {
+    addEventListener('pointerdown', preload, { once: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement) return;
+      if (event.key === 'r' || event.key === 'R') game.rotate();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  });
+
+  return (
+    <main class="mx-auto flex min-h-dvh max-w-md flex-col items-center gap-4 px-4 pb-8 pt-3">
+      <header class="flex w-full items-center justify-between">
+        <button
+          type="button"
+          class="push"
+          data-shape="round"
+          aria-label="Cómo jugar"
+          ref={clicky()}
+          onClick={() => setTutorialOpen(true)}
+        >
+          <HelpIcon />
+        </button>
+        <div class="text-center">
+          <h1 class="text-2xl font-bold tracking-tight">
+            365 juanes <span class="text-leaf-bright">#{day}</span>
+          </h1>
+          <p class="text-[11px] text-mist">la olla del día</p>
+        </div>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="push"
+            data-shape="round"
+            aria-label="Ranking"
+            ref={clicky()}
+            onClick={() => setRankingOpen(true)}
+          >
+            <TrophyIcon class="text-corn" />
+          </button>
+          <button
+            type="button"
+            class="push"
+            data-shape="round"
+            aria-label={muted() ? 'Activar sonido' : 'Silenciar'}
+            onClick={() => {
+              setMuted(!muted());
+              setMutedSignal(!muted());
+            }}
+          >
+            <Show when={muted()} fallback={<SoundOnIcon />}>
+              <SoundOffIcon class="text-mist" />
+            </Show>
+          </button>
+        </div>
+      </header>
+
+      <Hud game={game} />
+      <Board game={game} />
+
+      <Show
+        when={game.finished()}
+        fallback={
+          <>
+            <Tray game={game} />
+            <ItemBar game={game} />
+          </>
+        }
+      >
+        <div class="flex w-full flex-col gap-3">
+          <p class="text-center text-sm text-mist">
+            {game.state().status === 'complete'
+              ? `¡Te comiste los ${POT_SIZE} juanes!`
+              : `Se acabó el espacio. Comiste ${game.eaten()} juanes.`}
+          </p>
+          <Show when={game.summary().canRetry}>
+            <button type="button" class="push w-full" data-tone="leaf" ref={clicky()} onClick={retry}>
+              <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1} de {ATTEMPTS_PER_DAY})
+            </button>
+          </Show>
+          <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
+            Ver resultados
+          </button>
+        </div>
+      </Show>
+
+      <Tutorial
+        open={tutorialOpen()}
+        onOpenChange={(open) => {
+          setTutorialOpen(open);
+          if (!open) storage.setTutorialSeen();
+        }}
+      />
+      <Leaderboard
+        open={rankingOpen()}
+        onOpenChange={setRankingOpen}
+        day={day}
+        playerId={playerId}
+        history={history()}
+      />
+      <Show when={game.finished()}>
+        <Results
+          open={resultsOpen()}
+          onOpenChange={setResultsOpen}
+          day={day}
+          summary={game.summary()}
+          result={history()[day]}
+          history={history()}
+          playerName={playerName()}
+          onSubmit={submitPending}
+          onRetry={retry}
+          onShare={share}
+          onShowRanking={() => {
+            setResultsOpen(false);
+            setRankingOpen(true);
+          }}
+        />
+      </Show>
+
+      <ToastRegion>
+        {() => (
+          <Toast>
+            <ToastTitle />
+            <ToastDescription />
+          </Toast>
+        )}
+      </ToastRegion>
+    </main>
+  );
+}
