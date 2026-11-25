@@ -10,7 +10,7 @@ import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './i
 import { type DayResult, storage } from '../storage';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
-import { Hud, ItemBar, Tray } from './Hud';
+import { Dock, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
@@ -102,7 +102,7 @@ export function App() {
   });
 
   return (
-    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-3 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-2.5 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
       <header class="flex w-full items-center justify-between">
         <button
           type="button"
@@ -114,12 +114,9 @@ export function App() {
         >
           <HelpIcon />
         </button>
-        <div class="text-center">
-          <h1 class="text-2xl font-bold tracking-tight">
-            365 juanes <span class="text-leaf-bright">#{day}</span>
-          </h1>
-          <p class="text-[11px] text-mist">la olla del día</p>
-        </div>
+        <h1 class="text-xl font-bold tracking-tight">
+          365 juanes <span class="text-leaf-bright">#{day}</span>
+        </h1>
         <div class="flex gap-2">
           <button
             type="button"
@@ -155,12 +152,7 @@ export function App() {
 
       <Show
         when={game.finished()}
-        fallback={
-          <>
-            <Tray game={game} />
-            <ItemBar game={game} />
-          </>
-        }
+        fallback={<Dock game={game} />}
       >
         <div class="flex w-full flex-col gap-3">
           <p class="text-center text-sm text-mist">

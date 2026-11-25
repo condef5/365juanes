@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { ATTEMPTS_PER_DAY } from '../engine/attempts';
 import { ITEM_TURNS, POT_SIZE } from '../engine/game';
@@ -5,41 +6,43 @@ import type { DailyGame } from './daily-game';
 import { ChiliIcon, EyeIcon, FlameIcon, LockIcon, PotIcon, RotateIcon } from './icons';
 import { Piece } from './Piece';
 
+function Stat(props: { label: string; children: JSX.Element; hot?: boolean }) {
+  return (
+    <div
+      class="combo-meter flex items-center justify-center gap-1.5 rounded-lg bg-board px-2 py-1.5"
+      data-hot={props.hot ? '' : undefined}
+    >
+      <span class="text-[10px] uppercase tracking-wide text-mist">{props.label}</span>
+      <span class="flex items-center gap-1 text-lg font-bold leading-none tabular-nums">{props.children}</span>
+    </div>
+  );
+}
+
 export function Hud(props: { game: DailyGame }) {
   const game = props.game;
   return (
-    <div class="flex w-full flex-col gap-2">
-      <div class="grid grid-cols-3 gap-2 text-center">
-        <div class="rounded-lg bg-board px-2 py-1.5">
-          <div class="text-[11px] uppercase tracking-wide text-mist">Intento</div>
-          <div class="text-xl font-bold tabular-nums">
-            {game.summary().attempt}
-            <span class="text-sm text-mist">/{ATTEMPTS_PER_DAY}</span>
-          </div>
-        </div>
-        <div class="combo-meter rounded-lg bg-board px-2 py-1.5" data-hot={game.state().combo >= 3 ? '' : undefined}>
-          <div class="text-[11px] uppercase tracking-wide text-mist">Combo</div>
-          <div
-            class={[
-              'flex items-center justify-center gap-1 text-xl font-bold tabular-nums',
-              { 'text-ember': game.state().combo >= 2 },
-            ]}
-          >
-            <Show when={game.state().combo > 0} fallback="—">
-              <FlameIcon size={18} />x{game.state().combo}
-            </Show>
-          </div>
-        </div>
-        <div class="rounded-lg bg-board px-2 py-1.5">
-          <div class="text-[11px] uppercase tracking-wide text-mist">Quedan</div>
-          <div class="flex items-center justify-center gap-1 text-xl font-bold tabular-nums" aria-live="polite">
-            <PotIcon size={18} class="text-corn" />
+    <div class="flex w-full flex-col gap-1.5">
+      <div class="grid grid-cols-3 gap-1.5">
+        <Stat label="Intento">
+          {game.summary().attempt}
+          <span class="text-xs text-mist">/{ATTEMPTS_PER_DAY}</span>
+        </Stat>
+        <Stat label="Combo" hot={game.state().combo >= 3}>
+          <Show when={game.state().combo > 0} fallback="—">
+            <span class={['flex items-center gap-0.5', { 'text-ember': game.state().combo >= 2 }]}>
+              <FlameIcon size={16} />x{game.state().combo}
+            </span>
+          </Show>
+        </Stat>
+        <Stat label="Quedan">
+          <span class="flex items-center gap-1" aria-live="polite">
+            <PotIcon size={16} class="text-corn" />
             {game.state().remaining}
-          </div>
-        </div>
+          </span>
+        </Stat>
       </div>
       <div
-        class="h-2 overflow-hidden rounded-full bg-board"
+        class="h-1.5 overflow-hidden rounded-full bg-board"
         role="progressbar"
         aria-label="Juanes comidos"
         aria-valuemin={0}
@@ -55,15 +58,44 @@ export function Hud(props: { game: DailyGame }) {
   );
 }
 
-export function Tray(props: { game: DailyGame }) {
-  const game = props.game;
+function ItemButton(props: {
+  label: string;
+  icon: JSX.Element;
+  count: number;
+  activeTurns: number;
+  tone?: 'leaf' | 'corn';
+  pressed?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
-    <div class="flex w-full items-center justify-center gap-4">
+    <button
+      type="button"
+      class="push relative h-full flex-col gap-0.5 p-1"
+      data-tone={props.tone}
+      disabled={props.disabled}
+      aria-label={props.label}
+      aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}
+      onClick={() => props.onClick()}
+    >
+      {props.icon}
+      <span class="text-[11px] leading-none">
+        {props.activeTurns > 0 ? `${props.activeTurns} turnos` : `×${props.count}`}
+      </span>
+    </button>
+  );
+}
+
+export function Dock(props: { game: DailyGame }) {
+  const game = props.game;
+  const inventory = () => game.state().inventory;
+  return (
+    <div class="flex h-[76px] w-full shrink-0 items-stretch gap-2">
       <Show when={game.currentPiece()}>
         {(piece) => (
           <button
             type="button"
-            class="push relative h-[min(132px,17dvh)] w-[min(132px,17dvh)] shrink-0 p-0"
+            class="push relative aspect-square h-full shrink-0 p-0"
             data-nudge={game.lockNudge() ? '' : undefined}
             aria-label={
               game.canRotate()
@@ -72,73 +104,55 @@ export function Tray(props: { game: DailyGame }) {
             }
             onClick={() => game.rotate()}
           >
-            <Piece piece={piece()} orientation={game.orientation()} size="min(56px, 7dvh)" />
-            <Show when={!game.canRotate()}>
-              <LockIcon size={14} class="absolute right-2 top-2 text-mist" />
+            <Piece piece={piece()} orientation={game.orientation()} size="32px" />
+            <Show
+              when={game.canRotate()}
+              fallback={<LockIcon size={12} class="absolute right-1.5 top-1.5 text-mist" />}
+            >
+              <RotateIcon size={12} class="absolute right-1.5 top-1.5 text-leaf-bright" />
             </Show>
           </button>
         )}
       </Show>
-      <div class="flex w-24 flex-col items-center gap-1 text-xs text-mist" aria-label="Siguiente ficha">
-        <span>Siguiente</span>
-        <div class="flex h-[min(80px,10dvh)] w-24 items-center justify-center rounded-lg bg-board/70">
-          <Show when={game.canPeek() && game.upcomingPiece()} fallback={<span class="text-2xl font-bold">?</span>}>
-            {(next) => <Piece piece={next().figures} orientation={next().orientation} size="min(32px, 4dvh)" />}
-          </Show>
-        </div>
-        <Show when={game.canRotate()}>
-          <button type="button" class="push mt-1 px-2 py-1 text-xs" onClick={() => game.rotate()}>
-            <RotateIcon size={14} /> Girar <kbd class="text-mist">R</kbd>
-          </button>
+      <div
+        class="flex w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-board/70"
+        aria-label="Siguiente ficha"
+      >
+        <span class="text-[9px] uppercase tracking-wide text-mist">Sig.</span>
+        <Show when={game.canPeek() && game.upcomingPiece()} fallback={<span class="text-xl font-bold text-mist">?</span>}>
+          {(next) => <Piece piece={next().figures} orientation={next().orientation} size="18px" />}
         </Show>
       </div>
-    </div>
-  );
-}
-
-export function ItemBar(props: { game: DailyGame }) {
-  const game = props.game;
-  const inventory = () => game.state().inventory;
-  return (
-    <div class="grid w-full grid-cols-3 gap-2" role="group" aria-label="Ítems">
-      <button
-        type="button"
-        class="push flex-col gap-0.5 px-1 py-2"
-        data-tone={game.chiliArmed() ? 'corn' : undefined}
-        disabled={inventory().chili === 0 || game.busy()}
-        aria-label={`Picante, quema 3x3. Te quedan ${inventory().chili}`}
-        aria-pressed={game.chiliArmed() ? 'true' : 'false'}
-        onClick={() => game.toggleChili()}
-      >
-        <ChiliIcon size={26} />
-        <span class="text-xs">{game.chiliArmed() ? 'Elige casilla' : `Picante ×${inventory().chili}`}</span>
-      </button>
-      <button
-        type="button"
-        class="push flex-col gap-0.5 px-1 py-2"
-        data-tone={game.canPeek() ? 'leaf' : undefined}
-        disabled={game.busy() || (inventory().peek === 0 && !game.canPeek())}
-        aria-label={`Ver la siguiente ficha por ${ITEM_TURNS} turnos. Te quedan ${inventory().peek}`}
-        onClick={() => game.activate('peek')}
-      >
-        <EyeIcon size={24} />
-        <span class="text-xs">
-          {game.canPeek() ? `Activo ${game.state().peekTurns}` : `Vista ×${inventory().peek}`}
-        </span>
-      </button>
-      <button
-        type="button"
-        class="push flex-col gap-0.5 px-1 py-2"
-        data-tone={game.canRotate() ? 'leaf' : undefined}
-        disabled={game.busy() || (inventory().rotate === 0 && !game.canRotate())}
-        aria-label={`Girar fichas por ${ITEM_TURNS} turnos. Te quedan ${inventory().rotate}`}
-        onClick={() => game.activate('rotate')}
-      >
-        <RotateIcon size={24} />
-        <span class="text-xs">
-          {game.canRotate() ? `Activo ${game.state().rotateTurns}` : `Giro ×${inventory().rotate}`}
-        </span>
-      </button>
+      <div class="grid flex-1 grid-cols-3 gap-2" role="group" aria-label="Ítems">
+        <ItemButton
+          label={`Picante, quema 3x3. Te quedan ${inventory().chili}`}
+          icon={<ChiliIcon size={24} />}
+          count={inventory().chili}
+          activeTurns={0}
+          tone={game.chiliArmed() ? 'corn' : undefined}
+          pressed={game.chiliArmed()}
+          disabled={inventory().chili === 0 || game.busy()}
+          onClick={() => game.toggleChili()}
+        />
+        <ItemButton
+          label={`Ver la siguiente ficha por ${ITEM_TURNS} turnos. Te quedan ${inventory().peek}`}
+          icon={<EyeIcon size={22} />}
+          count={inventory().peek}
+          activeTurns={game.state().peekTurns}
+          tone={game.canPeek() ? 'leaf' : undefined}
+          disabled={game.busy() || (inventory().peek === 0 && !game.canPeek())}
+          onClick={() => game.activate('peek')}
+        />
+        <ItemButton
+          label={`Girar fichas por ${ITEM_TURNS} turnos. Te quedan ${inventory().rotate}`}
+          icon={<RotateIcon size={22} />}
+          count={inventory().rotate}
+          activeTurns={game.state().rotateTurns}
+          tone={game.canRotate() ? 'leaf' : undefined}
+          disabled={game.busy() || (inventory().rotate === 0 && !game.canRotate())}
+          onClick={() => game.activate('rotate')}
+        />
+      </div>
     </div>
   );
 }
