@@ -18,10 +18,37 @@ function DevAction(props: { label: string; detail: string; onClick: () => void }
   );
 }
 
+const SKIN_KEY = 'selva:dev-skin';
+
+function readDevSkin(): boolean {
+  try {
+    return localStorage.getItem(SKIN_KEY) === 'old';
+  } catch {
+    return false;
+  }
+}
+
+function applyDevSkin(useSkin2: boolean) {
+  if (useSkin2) document.documentElement.dataset.skin = 'old';
+  else delete document.documentElement.dataset.skin;
+  try {
+    localStorage.setItem(SKIN_KEY, useSkin2 ? 'old' : 'new');
+  } catch {}
+}
+
 // Only rendered under `import.meta.env.DEV`, so none of this reaches the production build.
 export function DevPanel(props: { game: DailyGame }) {
   const [open, setOpen] = createSignal(false);
   const [status, setStatus] = createSignal('');
+  const [skin2, setSkin2] = createSignal(readDevSkin());
+  applyDevSkin(skin2());
+
+  function toggleSkin() {
+    const next = !skin2();
+    setSkin2(next);
+    applyDevSkin(next);
+    setStatus(next ? 'Usando skin-old.webp (anterior).' : 'Usando skin.webp (actual).');
+  }
 
   async function addFakePlayer(emptied: boolean) {
     const url = emptied ? '/api/dev/fake-player?emptied=1' : '/api/dev/fake-player';
@@ -45,6 +72,11 @@ export function DevPanel(props: { game: DailyGame }) {
         <DialogContent>
           <div class="flex flex-col gap-3">
             <DialogTitle class="font-mono text-lg font-semibold text-danger">Herramientas DEV</DialogTitle>
+            <DevAction
+              label={skin2() ? 'Skin: skin-old (anterior)' : 'Skin: skin (actual)'}
+              detail="Alterna entre public/images/skin.webp y public/images/skin-old.webp"
+              onClick={toggleSkin}
+            />
             <DevAction
               label="Mostrar toast"
               detail="El aviso de premio por combo x5"
