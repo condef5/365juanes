@@ -18,6 +18,13 @@ function write(key: string, value: unknown) {
   } catch {}
 }
 
+// Dev-only: wipes every saved key (including the player id) so the day can be replayed.
+export function resetAll() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  } catch {}
+}
+
 export type DayResult = {
   eaten: number;
   bestCombo: number;
