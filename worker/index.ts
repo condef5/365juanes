@@ -4,6 +4,7 @@ import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
 import type { HallEntry, HallResponse, LeaderboardEntry, LeaderboardResponse, Standing, SubmitResponse } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey, RELEASED_NAME } from '../src/names';
+import { issueCode, loadStats, redeemCode } from './transfer';
 import {
   HALL,
   INSERT_ATTEMPT,
@@ -61,6 +62,34 @@ function parseSubmission(body: unknown): Submission | null {
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
+
+const clientIp = (request: Request) =>
+  request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() || 'local';
+
+async function issueTransfer(env: Env, request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const playerId = body?.playerId;
+  if (!isPlayerId(playerId)) return json({ error: 'invalid player' }, 400);
+  const result = await issueCode(env.DB, playerId);
+  if (!result.ok) return json({ error: result.error }, result.status);
+  return json({ code: result.code, expiresAt: result.expiresAt });
+}
+
+async function redeemTransfer(env: Env, request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const result = await redeemCode(env.DB, body?.code, clientIp(request));
+  if (!result.ok) return json({ error: result.error }, result.status);
+  return json({ playerId: result.playerId, name: result.name, today: result.today, history: result.history });
+}
+
+async function playerStats(env: Env, request: Request): Promise<Response> {
+  const playerId = new URL(request.url).searchParams.get('me');
+  if (!isPlayerId(playerId)) return json({ error: 'invalid player' }, 400);
+  const stats = await loadStats(env.DB, playerId, dayNumber());
+  if (!stats) return json({ error: 'unknown player' }, 404);
+  return json(stats);
+}
+
 
 async function leaderboard(env: Env, request: Request, day: number) {
   if (!Number.isInteger(day)) return json({ error: 'invalid day' }, 400);
@@ -199,6 +228,9 @@ export default {
     if (pathname === '/api/hall' && request.method === 'GET') return hall(env, request);
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
     if (pathname === '/api/name' && request.method === 'POST') return saveName(env, request);
+    if (pathname === '/api/transfer' && request.method === 'POST') return issueTransfer(env, request);
+    if (pathname === '/api/transfer/redeem' && request.method === 'POST') return redeemTransfer(env, request);
+    if (pathname === '/api/stats' && request.method === 'GET') return playerStats(env, request);
     if (env.DEV === '1' && pathname === '/api/dev/fake-player' && request.method === 'POST') {
       return addFakePlayer(env, new URL(request.url).searchParams.get('emptied') === '1');
     }
