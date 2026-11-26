@@ -9,7 +9,7 @@ type Env = { DB: D1Database };
 
 const BEST_PER_PLAYER = `
   WITH ranked AS (
-    SELECT player_id, name, eaten, best_combo, status, created_at, city,
+    SELECT player_id, eaten, best_combo, status, created_at, city,
            ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY eaten DESC, best_combo DESC, created_at) AS pick,
            COUNT(*) OVER (PARTITION BY player_id) AS attempts
     FROM attempts WHERE day = ?1
@@ -19,9 +19,8 @@ const BEST_PER_PLAYER = `
   )`;
 
 const TOP = `${BEST_PER_PLAYER}
-  SELECT COALESCE(p.name, b.name) AS name, b.city, b.eaten, b.best_combo AS bestCombo, b.status, b.attempts, b.rank,
-         b.player_id = ?2 AS you
-  FROM best b LEFT JOIN players p ON p.player_id = b.player_id
+  SELECT p.name, b.city, b.eaten, b.best_combo AS bestCombo, b.status, b.attempts, b.rank, b.player_id = ?2 AS you
+  FROM best b JOIN players p ON p.player_id = b.player_id
   ORDER BY b.rank, b.created_at LIMIT 50`;
 
 const STANDING = `${BEST_PER_PLAYER}
@@ -29,7 +28,7 @@ const STANDING = `${BEST_PER_PLAYER}
 
 // INSERT OR IGNORE makes a resent attempt (say, after a timeout) a no-op instead of a second attempt.
 const INSERT_ATTEMPT = `INSERT OR IGNORE INTO attempts
-  (player_id, day, attempt, name, eaten, best_combo, status, created_at, city) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  (player_id, day, attempt, eaten, best_combo, status, city, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
 
 // Cloudflare geolocates every request by IP; only the city name is kept.
 const cityOf = (request: Request) =>
@@ -155,12 +154,11 @@ async function submitScore(env: Env, request: Request) {
       submission.playerId,
       submission.day,
       submission.attempt,
-      submission.name,
       POT_SIZE - state.remaining,
       state.bestCombo,
       state.status,
-      Date.now(),
       cityOf(request),
+      Date.now(),
     )
     .run();
   const standing = await env.DB.prepare(STANDING).bind(submission.day, submission.playerId).first<SubmitResponse>();
