@@ -13,15 +13,15 @@ export type Board = readonly Cell[];
 export type Orientation = 'horizontal' | 'vertical';
 export type Piece = { readonly figures: readonly [Figure, Figure]; readonly orientation: Orientation };
 
-export const ITEMS = ['chili', 'peek', 'rotate'] as const;
+export const ITEMS = ['chili', 'rotate'] as const;
 export type Item = (typeof ITEMS)[number];
 export type Inventory = Readonly<Record<Item, number>>;
-export const STARTING_KIT: Inventory = { chili: 2, peek: 1, rotate: 1 };
+export const STARTING_KIT: Inventory = { chili: 2, rotate: 1 };
 
 export type Action =
   | { readonly type: 'place'; readonly cell: number; readonly orientation: Orientation }
   | { readonly type: 'chili'; readonly cell: number }
-  | { readonly type: 'activate'; readonly item: 'peek' | 'rotate' };
+  | { readonly type: 'activate'; readonly item: 'rotate' };
 
 export type Turn =
   | {
@@ -44,7 +44,6 @@ export type GameState = {
   readonly combo: number;
   readonly bestCombo: number;
   readonly inventory: Inventory;
-  readonly peekTurns: number;
   readonly rotateTurns: number;
   readonly turns: readonly Turn[];
   readonly status: Status;
@@ -86,7 +85,6 @@ export function initialState(): GameState {
     combo: 0,
     bestCombo: 0,
     inventory: STARTING_KIT,
-    peekTurns: 0,
     rotateTurns: 0,
     turns: [],
     status: 'playing',
@@ -199,7 +197,6 @@ function place(state: GameState, puzzle: Puzzle, cell: number, orientation: Orie
     combo,
     bestCombo: Math.max(state.bestCombo, combo),
     inventory: reward ? { ...state.inventory, [reward]: state.inventory[reward] + 1 } : state.inventory,
-    peekTurns: Math.max(0, state.peekTurns - 1),
     rotateTurns: Math.max(0, state.rotateTurns - 1),
     turns: [
       ...state.turns,
@@ -224,12 +221,10 @@ function burn(state: GameState, cell: number): GameState | null {
   };
 }
 
-function activate(state: GameState, item: 'peek' | 'rotate'): GameState | null {
+function activate(state: GameState, item: 'rotate'): GameState | null {
   if (state.inventory[item] === 0) return null;
   const inventory = { ...state.inventory, [item]: state.inventory[item] - 1 };
-  return item === 'peek'
-    ? { ...state, inventory, peekTurns: state.peekTurns + ITEM_TURNS }
-    : { ...state, inventory, rotateTurns: state.rotateTurns + ITEM_TURNS };
+  return { ...state, inventory, rotateTurns: state.rotateTurns + ITEM_TURNS };
 }
 
 export function applyAction(state: GameState, puzzle: Puzzle, action: Action): GameState | null {

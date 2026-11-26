@@ -10,7 +10,7 @@ import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './i
 import { type DayResult, storage } from '../storage';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
-import { AyudasColumn, Dock, dockLayout, Hint, Hud, Tray } from './Hud';
+import { Dock, Hint, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
@@ -71,7 +71,6 @@ export function App() {
   function announceReward(item: Item) {
     const names: Record<Item, string> = {
       chili: 'un picante',
-      peek: `una vista ×${ITEM_TURNS}`,
       rotate: `un giro ×${ITEM_TURNS}`,
     };
     toast(`¡Combo! Ganaste ${names[item]}`, { description: 'La encuentras abajo, en tus ayudas.' });
@@ -100,8 +99,6 @@ export function App() {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   });
-
-  const tetris = dockLayout() === 'tetris';
 
   return (
     <>
@@ -149,43 +146,36 @@ export function App() {
       </header>
 
       <Hud game={game} />
-      <Show when={tetris && !game.finished()}>
-        <Tray game={game} />
-      </Show>
-      <div class="board-area" data-aside={tetris ? '' : undefined}>
-        <Show when={tetris}>
-          <AyudasColumn game={game} />
-        </Show>
-        <Board game={game} />
-      </div>
-
-      <Show
-        when={game.finished()}
-        fallback={
-          <>
-            <Hint game={game} />
-            <Show when={!tetris}>
-              <Dock game={game} />
-            </Show>
-          </>
-        }
-      >
-        <div class="flex w-full flex-col gap-3">
-          <p class="text-center text-sm text-muted">
-            {game.state().status === 'complete'
-              ? `¡Te comiste los ${POT_SIZE} juanes!`
-              : `Se llenó la mesa. Comiste ${game.eaten()} juanes.`}
-          </p>
-          <Show when={game.summary().canRetry}>
-            <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
-              <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1} de {ATTEMPTS_PER_DAY})
-            </button>
+      <div class="board-area">
+        <div class="play">
+          <Board game={game} />
+          <Show
+            when={game.finished()}
+            fallback={
+              <>
+                <Hint game={game} />
+                <Dock game={game} />
+              </>
+            }
+          >
+            <div class="flex w-full flex-col gap-3">
+              <p class="text-center text-sm text-muted">
+                {game.state().status === 'complete'
+                  ? `¡Te comiste los ${POT_SIZE} juanes!`
+                  : `Se llenó la mesa. Comiste ${game.eaten()} juanes.`}
+              </p>
+              <Show when={game.summary().canRetry}>
+                <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
+                  <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1} de {ATTEMPTS_PER_DAY})
+                </button>
+              </Show>
+              <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
+                Ver resultados
+              </button>
+            </div>
           </Show>
-          <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
-            Ver resultados
-          </button>
         </div>
-      </Show>
+      </div>
 
       <Tutorial
         open={tutorialOpen()}

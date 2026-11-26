@@ -56,7 +56,7 @@ function parseAction(raw: unknown): Action | null {
     return { type, cell, orientation };
   }
   if (type === 'chili' && isCell(cell)) return { type, cell };
-  if (type === 'activate' && (item === 'peek' || item === 'rotate')) return { type, item };
+  if (type === 'activate' && item === 'rotate') return { type, item };
   return null;
 }
 

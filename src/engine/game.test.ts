@@ -123,8 +123,8 @@ describe('placing pieces', () => {
     const state = replay(puzzle, [...rows.map((_, r) => h(at(r, 0))), ...rows.map((_, r) => h(at(r, 2)))])!;
     expect(state.combo).toBe(5);
     expect(state.turns.at(-1)).toMatchObject({ kind: 'place', reward: expect.any(String) });
-    const items = state.inventory.chili + state.inventory.peek + state.inventory.rotate;
-    expect(items).toBe(STARTING_KIT.chili + STARTING_KIT.peek + STARTING_KIT.rotate + 1);
+    const items = state.inventory.chili + state.inventory.rotate;
+    expect(items).toBe(STARTING_KIT.chili + STARTING_KIT.rotate + 1);
   });
 });
 
@@ -144,11 +144,11 @@ describe('items', () => {
     expect(applyAction(initialState(), puzzleOf(piece(0, 1)), { type: 'chili', cell: 0 })).toBeNull();
   });
 
-  test('peek lasts five placements', () => {
+  test('rotate lasts five placements', () => {
     const puzzle = puzzleOf(...Array.from({ length: 6 }, (_, i) => piece((i % 4) as Figure, ((i + 1) % 4) as Figure)));
-    let state = applyAction(initialState(), puzzle, { type: 'activate', item: 'peek' })!;
+    let state = applyAction(initialState(), puzzle, { type: 'activate', item: 'rotate' })!;
     for (let i = 0; i < 5; i++) state = applyAction(state, puzzle, h(at(i, 0)))!;
-    expect(state.peekTurns).toBe(0);
+    expect(state.rotateTurns).toBe(0);
   });
 });
 
@@ -167,7 +167,7 @@ describe('ending', () => {
 
     const noChili = replay(puzzleOf(...pieces), [...fill])!;
     const drained = { ...noChili, inventory: { ...noChili.inventory, chili: 0 } };
-    expect(applyAction(drained, puzzleOf(...pieces), { type: 'activate', item: 'peek' })!.status).toBe('blocked');
+    expect(applyAction(drained, puzzleOf(...pieces), { type: 'activate', item: 'rotate' })!.status).toBe('blocked');
   });
 
   test('emptying the pot completes the attempt', () => {

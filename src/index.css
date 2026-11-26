@@ -68,22 +68,38 @@ body {
   width: 100%;
   container-type: size;
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 0.5rem;
 }
 
-/* Room the side column of ayudas takes from the board's width (column + gap). */
-.board-area[data-aside] {
-  --aside-space: 4rem;
+/* Mesa, hint and dock share one cell size: the dock is two cells tall so the
+   waiting platos fit at the same size in either orientation. */
+.play {
+  --play-gap: 6px;
+  --hint-height: 1.25rem;
+  --dock-extra: 12px;
+  --cell-size: min(
+    96px,
+    calc((100cqw - 7 * var(--board-gap)) / 6),
+    calc((100cqh - 7 * var(--board-gap) - var(--hint-height) - var(--dock-extra) - 2 * var(--play-gap)) / 8)
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--play-gap);
+  width: calc(6 * var(--cell-size) + 7 * var(--board-gap));
+}
+
+.dock {
+  display: grid;
+  grid-template-columns: calc(2 * var(--cell-size) + 4px + 1.25rem) 1fr 1fr;
+  gap: 0.5rem;
+  width: 100%;
+  height: calc(2 * var(--cell-size) + var(--dock-extra));
+  flex-shrink: 0;
 }
 
 .board {
-  --cell-size: min(
-    96px,
-    calc((100cqw - var(--aside-space, 0px) - 7 * var(--board-gap)) / 6),
-    calc((100cqh - 7 * var(--board-gap)) / 6)
-  );
   display: grid;
   grid-template-columns: repeat(6, var(--cell-size));
   grid-template-rows: repeat(6, var(--cell-size));

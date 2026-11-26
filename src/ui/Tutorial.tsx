@@ -18,7 +18,7 @@ import {
   STARTING_KIT,
 } from '../engine/game';
 import { clicky } from '../sound';
-import { ChevronLeftIcon, ChevronRightIcon, ChiliIcon, CloseIcon, EyeIcon, PotIcon, RotateIcon } from './icons';
+import { ChevronLeftIcon, ChevronRightIcon, ChiliIcon, CloseIcon, PotIcon, RotateIcon } from './icons';
 import { spriteStyle } from './sprite';
 
 function MiniCell(props: { figure?: Figure; mark?: 'clear' | 'ghost' }) {
@@ -106,7 +106,7 @@ const steps: Step[] = [
           </For>
         </div>
         <span class="text-muted">→</span>
-        <EyeIcon size={26} class="text-accent" />
+        <ChiliIcon size={26} class="text-danger" />
       </div>
     ),
   },
@@ -115,14 +115,13 @@ const steps: Step[] = [
     body: () => (
       <>
         Están abajo, junto a tus platos. <b>Picante</b> ({STARTING_KIT.chili}): tócalo y luego toca la mesa para
-        quemar un área de 3x3 y hacer espacio. <b>Vista</b> ({STARTING_KIT.peek}): ves qué platos vienen después.{' '}
-        <b>Giro</b> ({STARTING_KIT.rotate}): puedes girar tus platos tocándolos. Vista y Giro duran {ITEM_TURNS} turnos.
+        quemar un área de 3x3 y hacer espacio. <b>Giro</b> ({STARTING_KIT.rotate}): durante {ITEM_TURNS} turnos
+        puedes girar tus platos tocándolos.
       </>
     ),
     visual: () => (
       <div class="flex items-center gap-5">
         <ChiliIcon size={36} class="text-danger" />
-        <EyeIcon size={32} class="text-accent" />
         <RotateIcon size={32} class="text-accent" />
       </div>
     ),

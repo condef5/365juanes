@@ -47,13 +47,11 @@ export function createDailyGame(
   const state = createMemo(() => summary().current);
   const board = createMemo(() => clearing()?.boardBeforeClear ?? state().board);
   const canRotate = createMemo(() => state().rotateTurns > 0);
-  const canPeek = createMemo(() => state().peekTurns > 0);
   const orientation = createMemo<Orientation>(() => {
     const dealt = dealtOrientation(state(), puzzle);
     return canRotate() ? (chosenOrientation() ?? dealt) : dealt;
   });
   const currentPiece = createMemo(() => puzzle.pieces[state().pieceIndex]?.figures ?? null);
-  const upcomingPiece = createMemo(() => puzzle.pieces[state().pieceIndex + 1] ?? null);
   const eatenNow = createMemo(() => eaten(state()));
   const finished = createMemo(() => state().status !== 'playing' && clearing() === null);
   const busy = () => clearing() !== null || state().status !== 'playing';
@@ -113,14 +111,10 @@ export function createDailyGame(
     setChosenOrientation(orientation() === 'horizontal' ? 'vertical' : 'horizontal');
   }
 
-  function activate(item: 'peek' | 'rotate') {
+  function activate(item: 'rotate') {
     if (busy() || !commit({ type: 'activate', item })) return;
     click('soundOn');
-    say(
-      item === 'peek'
-        ? `Vista: ves los próximos platos ${ITEM_TURNS} turnos`
-        : `Giro: toca tus platos para girarlos, ${ITEM_TURNS} turnos`,
-    );
+    say(`Giro: toca tus platos para girarlos, ${ITEM_TURNS} turnos`);
   }
 
   function toggleChili() {
@@ -174,14 +168,12 @@ export function createDailyGame(
     board,
     orientation,
     canRotate,
-    canPeek,
     chiliArmed,
     clearing,
     rejected,
     lockNudge,
     hint,
     currentPiece,
-    upcomingPiece,
     eaten: eatenNow,
     finished,
     busy,
