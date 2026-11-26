@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from 'solid-js';
 import { type DayPlay, isValidPlay, summarize } from '../engine/attempts';
-import { limaDayStartUtc, mergeUsedAt, resolvePlayBase, WINDOW_MS } from '../engine/windows';
+import { availableBalance, mergeUsedAt, resolvePlayBase } from '../engine/windows';
 import {
   type Action,
   applyAction,
@@ -41,43 +41,53 @@ export function createDailyGame(
   const [dayPlay, setDayPlay] = createSignal<DayPlay>(restorePlay(day));
   const snap = storage.serverToday();
   const serverLast = snap?.day === day ? (snap.lastAttempt ?? snap.attempts) : 0;
+  const serverUsedNumbers = snap?.day === day ? (snap.usedNumbers ?? []) : [];
+  const serverUsedAt = snap?.day === day ? (snap.usedAt ?? []) : [];
+  const serverCount = snap?.day === day ? (snap.attempts ?? serverUsedAt.length) : 0;
   const initialReserved = resolvePlayBase({
     serverLast,
     localLength: dayPlay().length,
     storedBase: storage.playBase(day),
+    serverCount,
+    usedNumbers: serverUsedNumbers,
   });
   storage.setPlayBase(day, initialReserved);
   const [reserved, setReserved] = createSignal(initialReserved);
   const [alreadyComplete, setAlreadyComplete] = createSignal(
-    snap?.day === day && snap.status === 'complete' && initialReserved > 0,
+    snap?.day === day &&
+      snap.status === 'complete' &&
+      serverCount > summarize(puzzle, dayPlay()).finished.length,
   );
 
-  function localFinishTimes(base: number, play: DayPlay): number[] {
+  function localFinishTimes(play: DayPlay): number[] {
     const finished = summarize(puzzle, play).finished.length;
     const saved = storage.playTimes(day);
     if (saved.length >= finished) return saved.slice(0, finished);
     const times = saved.slice();
-    const start = limaDayStartUtc();
-    while (times.length < finished) {
-      const attemptNumber = base + times.length + 1;
-      const window = Math.min(2, Math.floor((attemptNumber - 1) / 2));
-      times.push(start + window * WINDOW_MS + ((attemptNumber - 1) % 2) + 1);
-    }
+    // Missing stamps are placed "now", not in earlier windows: that keeps remaining conservative
+    // so we do not open a board the server would reject.
+    const now = Date.now();
+    while (times.length < finished) times.push(now - (finished - times.length));
     storage.setPlayTimes(day, times);
     return times;
   }
 
-  function combinedUsedAt(base: number, play: DayPlay, serverUsedAt: readonly number[] = []): number[] {
+  function combinedUsedAt(
+    base: number,
+    play: DayPlay,
+    serverTimes: readonly number[] = [],
+    usedNumbers: readonly number[] = [],
+  ): number[] {
     return mergeUsedAt({
-      serverUsedAt,
-      localTimes: localFinishTimes(base, play),
+      serverUsedAt: serverTimes,
+      localTimes: localFinishTimes(play),
       reserved: base,
+      usedNumbers,
     });
   }
 
-  const [usedAt, setUsedAt] = createSignal(
-    combinedUsedAt(initialReserved, dayPlay(), snap?.day === day ? (snap.usedAt ?? []) : []),
-  );
+  const [usedNumbers, setUsedNumbers] = createSignal<readonly number[]>(serverUsedNumbers);
+  const [usedAt, setUsedAt] = createSignal(combinedUsedAt(initialReserved, dayPlay(), serverUsedAt, serverUsedNumbers));
   // Quarter turns the player added with the Giro, starting from how the piece was dealt.
   const [quarterTurns, setQuarterTurns] = createSignal(0);
   const [chiliArmed, setChiliArmed] = createSignal(false);
@@ -133,7 +143,8 @@ export function createDailyGame(
     while (times.length < finished) times.push(at);
     storage.setPlayTimes(day, times);
     const server = storage.serverToday();
-    setUsedAt(combinedUsedAt(reserved(), play, server?.day === day ? (server.usedAt ?? []) : []));
+    const numbers = server?.day === day ? (server.usedNumbers ?? usedNumbers()) : usedNumbers();
+    setUsedAt(combinedUsedAt(reserved(), play, server?.day === day ? (server.usedAt ?? []) : [], numbers));
   }
 
   function commit(action: Action): GameState | null {
@@ -165,16 +176,31 @@ export function createDailyGame(
     setTimeout(() => settleTurn(next), CLEAR_ANIMATION_MS);
   }
 
-  function applyLimits(limits: { lastAttempt: number; alreadyComplete: boolean; usedAt?: readonly number[] }) {
+  function applyLimits(limits: {
+    lastAttempt: number;
+    alreadyComplete: boolean;
+    usedAt?: readonly number[];
+    usedNumbers?: readonly number[];
+    attempts?: number;
+  }) {
+    const numbers = limits.usedNumbers ?? usedNumbers();
     const base = resolvePlayBase({
       serverLast: limits.lastAttempt,
       localLength: dayPlay().length,
       storedBase: storage.playBase(day),
+      serverCount: limits.attempts ?? numbers.length,
+      usedNumbers: numbers,
     });
     storage.setPlayBase(day, base);
     setReserved(base);
+    setUsedNumbers(numbers);
     setAlreadyComplete(limits.alreadyComplete);
-    setUsedAt(combinedUsedAt(base, dayPlay(), limits.usedAt ?? []));
+    setUsedAt(combinedUsedAt(base, dayPlay(), limits.usedAt ?? [], numbers));
+    const left = availableBalance(combinedUsedAt(base, dayPlay(), limits.usedAt ?? [], numbers));
+    const play = dayPlay();
+    if (left === 0 && play.length > 0 && play.at(-1)!.length === 0) {
+      savePlay(play.slice(0, -1));
+    }
   }
 
   function newAttempt() {
@@ -253,6 +279,14 @@ export function createDailyGame(
     if (turn.kind === 'place' && turn.combo >= 2) events.onCombo?.(turn.combo);
     if (turn.kind === 'place' && turn.reward) events.onReward(turn.reward);
     animate(next, turn);
+  }
+
+  if (
+    availableBalance(usedAt()) === 0 &&
+    dayPlay().length > 0 &&
+    dayPlay().at(-1)!.length === 0
+  ) {
+    savePlay(dayPlay().slice(0, -1));
   }
 
   return {

@@ -112,3 +112,30 @@ test('a later window starts at the next sequential attempt and carries unused tr
     countdownKind: 'next',
   });
 });
+
+test('when no attempts are left, the HUD number is the last play, not a next attempt', () => {
+  // Stale playBase 3 with the same 3 local finishes: usedAt is the truth, so this is attempt 3, not 6.
+  const threeToday = [lima(16, 1), lima(16, 10), lima(16, 20)];
+  const stale = summarize(puzzle, [clearsNothing, clearsNothing, clearsNothing], {
+    reserved: 3,
+    now: lima(16, 21),
+    usedAt: threeToday,
+  });
+  expect(stale).toMatchObject({ attempt: 3, usedCount: 3, attemptsLeft: 1, attemptsOver: false, canRetry: true });
+
+  const fourEvening = [lima(16, 1), lima(16, 5), lima(16, 10), lima(16, 15)];
+  const spent = summarize(puzzle, [clearsNothing, clearsNothing], {
+    reserved: 2,
+    now: lima(16, 16),
+    usedAt: fourEvening,
+  });
+  expect(spent).toMatchObject({ attempt: 4, usedCount: 4, attemptsLeft: 0, attemptsOver: true, canRetry: false, dayOver: true });
+
+  const none = summarize(puzzle, [], {
+    reserved: 0,
+    now: lima(16),
+    usedAt: [],
+    alreadyComplete: true,
+  });
+  expect(none).toMatchObject({ attempt: 0, usedCount: 0, reservedOver: true, dayOver: true });
+});

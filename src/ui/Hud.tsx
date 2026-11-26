@@ -81,8 +81,14 @@ export function Hud(props: { game: DailyGame }) {
       <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
       <Stat label="Intento">
         <span class="flex flex-col gap-0.5">
-          <span class="font-mono text-lg font-semibold leading-none tabular-nums">{game.summary().attempt}</span>
-          <span class="text-[11px] font-semibold leading-none text-muted">{disponiblesLabel(game.summary().attemptsLeft)}</span>
+          <span class="font-mono text-lg font-semibold leading-none tabular-nums">
+            {game.summary().attemptsOver && game.summary().usedCount === 0 ? '—' : game.summary().attempt}
+          </span>
+          <span class="text-[11px] font-semibold leading-none text-muted">
+            {game.summary().attemptsOver && game.summary().usedCount === 0
+              ? 'Sin intentos'
+              : disponiblesLabel(game.summary().attemptsLeft)}
+          </span>
         </span>
       </Stat>
       <Stat label="Combo" hot={game.state().combo >= 3}>

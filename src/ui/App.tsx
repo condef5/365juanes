@@ -3,6 +3,7 @@ import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
 import { AttemptOrderError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
+import { submissionAttemptNumber } from '../engine/windows';
 import { summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
@@ -129,15 +130,30 @@ export function App() {
     try {
       while (sent < finished.length) {
         try {
+          const today = storage.serverToday();
+          const usedNumbers = today?.day === day ? (today.usedNumbers ?? []) : [];
+          const attempt = submissionAttemptNumber(sent, reserved, usedNumbers);
+          if (attempt === null) break;
           const response = await submitScore({
             playerId: playerId(),
             name,
             day,
-            attempt: reserved + sent + 1,
+            attempt,
             actions: play[sent]!,
           });
           sent++;
           saveResult({ submitted: reserved + sent, rank: response.rank, total: response.total });
+          if (today?.day === day && !usedNumbers.includes(attempt)) {
+            const usedAt = [...(today.usedAt ?? []), Date.now()];
+            const nextNumbers = [...usedNumbers, attempt].sort((a, b) => a - b);
+            storage.setServerToday({
+              ...today,
+              attempts: nextNumbers.length,
+              lastAttempt: Math.max(today.lastAttempt ?? 0, attempt),
+              usedAt,
+              usedNumbers: nextNumbers,
+            });
+          }
         } catch (error) {
           // The server lost or never got earlier attempts: every finished play is on this phone, so resend from there.
           if (!(error instanceof AttemptOrderError) || resynced || error.next > reserved + sent) throw error;
@@ -251,6 +267,8 @@ export function App() {
           lastAttempt,
           alreadyComplete: stats.today.status === 'complete' && lastAttempt > localFinished,
           usedAt: stats.today.usedAt ?? [],
+          usedNumbers: stats.today.usedNumbers ?? [],
+          attempts: stats.today.attempts,
         });
       })
       .catch(() => {});

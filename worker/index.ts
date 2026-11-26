@@ -184,11 +184,11 @@ async function submitScore(env: Env, request: Request) {
       .bind(submission.playerId, submission.day)
       .all<{ attempt: number; createdAt: number }>()
   ).results ?? [];
-  const last = rows.at(-1)?.attempt ?? 0;
   const alreadySaved = rows.some((row) => row.attempt === submission.attempt);
   if (!alreadySaved) {
+    const usedNumbers = rows.map((row) => row.attempt);
     const usedAt = rows.map((row) => row.createdAt);
-    const rejection = attemptRejection(submission.attempt, last, usedAt, Date.now(), dayStartUtc(submission.day));
+    const rejection = attemptRejection(submission.attempt, usedNumbers, usedAt, Date.now(), dayStartUtc(submission.day));
     if (rejection) return json({ error: rejection.error, next: rejection.next }, 409);
   }
 

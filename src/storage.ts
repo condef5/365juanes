@@ -46,6 +46,8 @@ export type TodaySnapshot = {
   status: Exclude<Status, 'playing'> | null;
   /** created_at of each saved attempt today, in attempt order. */
   usedAt?: number[];
+  /** Attempt numbers already on the server today, in order. */
+  usedNumbers?: number[];
 };
 
 

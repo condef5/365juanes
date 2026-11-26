@@ -68,13 +68,13 @@ export function Results(props: {
     return record !== null && heroEaten() > record;
   });
   const attemptTiles = createMemo(() => {
-    const reserved = props.summary.reserved;
-    const used = reserved + props.summary.finished.length;
+    const used = props.summary.usedCount;
+    const remote = Math.max(0, used - props.summary.finished.length);
     const slots = props.summary.dayOver ? used : used + props.summary.attemptsLeft;
-    return Array.from({ length: Math.max(slots, used, 1) }, (_, i) => {
+    return Array.from({ length: Math.max(slots, used, 0) }, (_, i) => {
       const number = i + 1;
-      if (i < reserved) return { number, eaten: null as number | null, best: false };
-      const state = props.summary.finished[i - reserved];
+      if (i < remote) return { number, eaten: null as number | null, best: false };
+      const state = props.summary.finished[i - remote];
       return {
         number,
         eaten: state ? eaten(state) : null,

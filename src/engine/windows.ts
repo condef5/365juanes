@@ -96,78 +96,128 @@ export function estimateUsedAt(count: number, now = Date.now(), dayStart = limaD
   return times;
 }
 
-/** Server times for attempts 1..n, then local finish times starting at reserved. */
+/**
+ * Real server timestamps, plus only local finishes that are not already on the server.
+ * Never invents times for skipped attempt numbers: doing so inflates the used count
+ * and can show "intento 6 / 0 disponibles" for a player who only finished 3 today.
+ */
 export function mergeUsedAt(opts: {
   serverUsedAt: readonly number[];
   localTimes: readonly number[];
-  reserved: number;
-  now?: number;
-  dayStart?: number;
+  reserved?: number;
+  usedNumbers?: readonly number[];
 }): number[] {
-  const now = opts.now ?? Date.now();
-  const dayStart = opts.dayStart ?? limaDayStartUtc(now);
-  const times = opts.serverUsedAt.slice();
-  if (times.length < opts.reserved) {
-    const guessed = estimateUsedAt(opts.reserved, now, dayStart);
-    while (times.length < opts.reserved) times.push(guessed[times.length] ?? now - 1);
+  const reserved = opts.reserved ?? 0;
+  const usedNumbers = opts.usedNumbers ?? [];
+  let alreadySynced = 0;
+  if (usedNumbers.length > 0) {
+    for (let i = 0; i < opts.localTimes.length; i++) {
+      if (usedNumbers.includes(reserved + i + 1)) alreadySynced += 1;
+      else break;
+    }
+    // Stale playBase from the 3/day era (offset equals the dense 1..n rows that are also local).
+    if (
+      alreadySynced === 0 &&
+      isDensePrefix(usedNumbers) &&
+      opts.localTimes.length === opts.serverUsedAt.length &&
+      reserved >= opts.serverUsedAt.length
+    ) {
+      alreadySynced = opts.localTimes.length;
+    }
+  } else {
+    alreadySynced = Math.max(0, opts.serverUsedAt.length - reserved);
   }
-  for (let i = 0; i < opts.localTimes.length; i++) {
-    const index = opts.reserved + i;
-    if (times[index] == null) times[index] = opts.localTimes[i]!;
-  }
-  return times;
+  alreadySynced = Math.min(alreadySynced, opts.localTimes.length, opts.serverUsedAt.length);
+  return [...opts.serverUsedAt, ...opts.localTimes.slice(alreadySynced)];
+}
+
+function isDensePrefix(usedNumbers: readonly number[]): boolean {
+  return usedNumbers.every((n, i) => n === i + 1);
 }
 
 /**
- * Offset before the first local play: attempts already stored on the server.
- * When local plays already exist they keep the base they were started with.
+ * Offset before the first local play: server attempts that are not this device's plays.
+ * A stale playBase from the old 3/day or skipped-window numbering is ignored when
+ * the local plays clearly are the dense 1..n rows already on the server.
  */
 export function resolvePlayBase(opts: {
   serverLast: number;
   localLength: number;
   storedBase: number | null;
+  serverCount?: number;
+  usedNumbers?: readonly number[];
 }): number {
-  if (opts.localLength === 0) return Math.max(0, opts.serverLast);
+  const count = opts.serverCount ?? (opts.usedNumbers?.length ?? opts.serverLast);
+  const usedNumbers = opts.usedNumbers ?? (opts.serverLast > 0 ? Array.from({ length: count }, (_, i) => i + 1) : []);
+  if (opts.localLength === 0) return count;
   const stored = opts.storedBase ?? 0;
-  return Math.max(stored, opts.serverLast - opts.localLength);
+  const assumedOnServer = opts.localLength > 0 && Array.from({ length: opts.localLength }, (_, i) => stored + i + 1).every((n) => usedNumbers.includes(n));
+  if (assumedOnServer) return stored;
+  if (isDensePrefix(usedNumbers) && opts.localLength >= count) return 0;
+  return Math.max(stored, count - opts.localLength, 0);
+}
+
+/** Lowest missing number in 1..perDay, or null if the day is full. */
+export function firstMissingAttempt(
+  usedNumbers: readonly number[],
+  perDay = WINDOWS_PER_DAY * ATTEMPTS_PER_WINDOW,
+): number | null {
+  for (let n = 1; n <= perDay; n++) {
+    if (!usedNumbers.includes(n)) return n;
+  }
+  return null;
 }
 
 export function isAttemptSubmittable(
   attempt: number,
-  last: number,
+  usedNumbers: readonly number[] = [],
   usedAt: readonly number[] = [],
   now = Date.now(),
   dayStart = limaDayStartUtc(now),
   perDay = WINDOWS_PER_DAY * ATTEMPTS_PER_WINDOW,
 ): boolean {
   if (!Number.isInteger(attempt) || attempt < 1 || attempt > perDay) return false;
-  if (attempt !== last + 1) return false;
+  if (attempt !== firstMissingAttempt(usedNumbers, perDay)) return false;
   return availableBalance(usedAt, now, dayStart) > 0;
 }
 
 export function nextSubmittableAttempt(
-  last: number,
+  usedNumbers: readonly number[] = [],
   usedAt: readonly number[] = [],
   now = Date.now(),
   dayStart = limaDayStartUtc(now),
   perDay = WINDOWS_PER_DAY * ATTEMPTS_PER_WINDOW,
 ): number | null {
-  const next = last + 1;
-  return isAttemptSubmittable(next, last, usedAt, now, dayStart, perDay) ? next : null;
+  const next = firstMissingAttempt(usedNumbers, perDay);
+  if (next === null) return null;
+  return isAttemptSubmittable(next, usedNumbers, usedAt, now, dayStart, perDay) ? next : null;
 }
 
 export type AttemptReject = { error: 'no attempt available yet' | 'attempt out of order'; next: number | null };
 
 export function attemptRejection(
   attempt: number,
-  last: number,
+  usedNumbers: readonly number[] = [],
   usedAt: readonly number[] = [],
   now = Date.now(),
   dayStart = limaDayStartUtc(now),
   perDay = WINDOWS_PER_DAY * ATTEMPTS_PER_WINDOW,
 ): AttemptReject | null {
-  if (isAttemptSubmittable(attempt, last, usedAt, now, dayStart, perDay)) return null;
-  const next = nextSubmittableAttempt(last, usedAt, now, dayStart, perDay);
-  if (attempt !== last + 1) return { error: 'attempt out of order', next };
+  if (isAttemptSubmittable(attempt, usedNumbers, usedAt, now, dayStart, perDay)) return null;
+  const hole = firstMissingAttempt(usedNumbers, perDay);
+  const next = nextSubmittableAttempt(usedNumbers, usedAt, now, dayStart, perDay);
+  if (attempt !== hole) return { error: 'attempt out of order', next };
   return { error: 'no attempt available yet', next };
+}
+
+/** Number to send for local finished play `index` (0-based). Resends use the stored number when it already exists. */
+export function submissionAttemptNumber(
+  index: number,
+  reserved: number,
+  usedNumbers: readonly number[],
+  perDay = WINDOWS_PER_DAY * ATTEMPTS_PER_WINDOW,
+): number | null {
+  const assumed = reserved + index + 1;
+  if (usedNumbers.includes(assumed)) return assumed;
+  return firstMissingAttempt(usedNumbers, perDay);
 }

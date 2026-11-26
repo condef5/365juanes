@@ -30,6 +30,7 @@ export type TodaySnapshot = {
   bestCombo: number;
   status: 'complete' | 'blocked' | null;
   usedAt?: number[];
+  usedNumbers?: number[];
 };
 
 export type PlayerStats = Stats & { today: TodaySnapshot; history: History };
@@ -62,15 +63,17 @@ export function todayFromRows(
   }[],
   day: number,
 ): TodaySnapshot {
-  if (!rows.length) return { day, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [] };
+  if (!rows.length) return { day, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [], usedNumbers: [] };
   const best = rows[0]!;
   const status = rows.some((r) => r.status === 'complete') ? 'complete' : 'blocked';
   const lastAttempt = Math.max(0, ...rows.map((row) => (typeof row.attempt === 'number' ? row.attempt : 0)));
-  const usedAt = rows
-    .slice()
-    .sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0))
+  const ordered = rows.slice().sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0));
+  const usedAt = ordered
     .map((row) => row.createdAt)
     .filter((at): at is number => typeof at === 'number' && Number.isFinite(at));
+  const usedNumbers = ordered
+    .map((row) => row.attempt)
+    .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0);
   return {
     day,
     attempts: rows.length,
@@ -79,6 +82,7 @@ export function todayFromRows(
     bestCombo: best.bestCombo,
     status,
     usedAt,
+    usedNumbers,
   };
 }
 
@@ -179,7 +183,7 @@ export async function redeemCode(
   await db.prepare(DELETE_CODE).bind(row.playerId).run();
   await db.prepare(DELETE_TRY).bind(ipHash).run();
   const stats = await loadStats(db, row.playerId, today);
-  const todaySnap = stats?.today ?? { day: today, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [] };
+  const todaySnap = stats?.today ?? { day: today, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [], usedNumbers: [] };
   return { ok: true, playerId: row.playerId, name: row.name, today: todaySnap, history: stats?.history ?? {} };
 }
 

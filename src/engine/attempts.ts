@@ -41,14 +41,18 @@ export function summarize(puzzle: Puzzle, play: DayPlay, limits: PlayLimits = {}
   const reservedOver = play.length === 0 && (attemptsOver || !!limits.alreadyComplete);
   const dayOver = potEmptied || (attemptsOver && nextWindowGrant(attemptsLeft, now) === 0 && lastWindow);
   const canRetry = !dayOver && !attemptsOver && current.status !== 'playing' && play.length > 0;
-  const used = reserved + finished.length;
-  const attempt = reservedOver || (play.length === 0 && attemptsOver) ? Math.max(used, 1) : reserved + Math.max(play.length, 1);
+  const usedCount = usedAt.length > 0 ? usedAt.length : reserved + finished.length;
+  const inProgress = current.status === 'playing' && play.length > 0 && !reservedOver;
+  const boardOpen = !attemptsOver && !potEmptied && (inProgress || play.length === 0);
+  // When nothing is left, show the last played attempt (0 = "Sin intentos"), never a next number.
+  const attempt = boardOpen ? usedCount + 1 : usedCount;
   return {
     states,
     finished,
     best,
     current,
     attempt,
+    usedCount,
     dayOver,
     canRetry,
     reserved,
