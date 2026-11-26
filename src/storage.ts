@@ -44,6 +44,8 @@ export type TodaySnapshot = {
   eaten: number;
   bestCombo: number;
   status: Exclude<Status, 'playing'> | null;
+  /** created_at of each saved attempt today, in attempt order. */
+  usedAt?: number[];
 };
 
 
@@ -99,6 +101,12 @@ export const storage = {
   setServerToday: (snap: TodaySnapshot | null) => write('server-today', snap),
   play: (day: number) => read<DayPlay>(`play:${day}`, []),
   setPlay: (day: number, play: DayPlay) => write(`play:${day}`, play),
+  playTimes(day: number): number[] {
+    const value = read<unknown>(`play-times:${day}`, []);
+    if (!Array.isArray(value)) return [];
+    return value.filter((at): at is number => typeof at === 'number' && Number.isFinite(at) && at > 0);
+  },
+  setPlayTimes: (day: number, times: number[]) => write(`play-times:${day}`, times),
   playBase(day: number): number | null {
     const value = read<number | null>(`play-base:${day}`, null);
     return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;

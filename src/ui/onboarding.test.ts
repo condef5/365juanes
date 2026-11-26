@@ -27,7 +27,7 @@ test('attempt hint names how many tries are left', () => {
   expect(attemptHintCopy(0, false, true).title).toBe('Se acabaron los intentos');
   expect(attemptHintCopy(0, false, false)).toEqual({
     title: 'Se acabaron los intentos de este turno',
-    description: 'Nuevos intentos cuando abra el siguiente turno de 8 horas. Al ranking va tu mejor intento del día.',
+    description: 'En el próximo turno se cocinan 2 intentos más; puedes guardar hasta 4. Al ranking va tu mejor intento del día.',
   });
   expect(attemptHintCopy(2, true)).toEqual({
     title: '¡Olla vacía!',

@@ -29,6 +29,7 @@ export type TodaySnapshot = {
   eaten: number;
   bestCombo: number;
   status: 'complete' | 'blocked' | null;
+  usedAt?: number[];
 };
 
 export type PlayerStats = Stats & { today: TodaySnapshot; history: History };
@@ -47,18 +48,29 @@ const UPSERT_TRY = `INSERT INTO transfer_tries (ip_hash, failures, window_start,
   ON CONFLICT (ip_hash) DO UPDATE SET failures = excluded.failures, window_start = excluded.window_start, locked_until = excluded.locked_until`;
 const DELETE_TRY = 'DELETE FROM transfer_tries WHERE ip_hash = ?';
 const DAY_ATTEMPTS =
-  'SELECT eaten, best_combo AS bestCombo, status, attempt FROM attempts WHERE player_id = ? AND day = ? ORDER BY eaten DESC, best_combo DESC';
+  'SELECT eaten, best_combo AS bestCombo, status, attempt, created_at AS createdAt FROM attempts WHERE player_id = ? AND day = ? ORDER BY eaten DESC, best_combo DESC';
 const ALL_ATTEMPTS =
-  'SELECT day, eaten, best_combo AS bestCombo, status, attempt FROM attempts WHERE player_id = ? ORDER BY day, eaten DESC, best_combo DESC';
+  'SELECT day, eaten, best_combo AS bestCombo, status, attempt, created_at AS createdAt FROM attempts WHERE player_id = ? ORDER BY day, eaten DESC, best_combo DESC';
 
 export function todayFromRows(
-  rows: { eaten: number; bestCombo: number; status: 'complete' | 'blocked'; attempt?: number }[],
+  rows: {
+    eaten: number;
+    bestCombo: number;
+    status: 'complete' | 'blocked';
+    attempt?: number;
+    createdAt?: number;
+  }[],
   day: number,
 ): TodaySnapshot {
-  if (!rows.length) return { day, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null };
+  if (!rows.length) return { day, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [] };
   const best = rows[0]!;
   const status = rows.some((r) => r.status === 'complete') ? 'complete' : 'blocked';
   const lastAttempt = Math.max(0, ...rows.map((row) => (typeof row.attempt === 'number' ? row.attempt : 0)));
+  const usedAt = rows
+    .slice()
+    .sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0))
+    .map((row) => row.createdAt)
+    .filter((at): at is number => typeof at === 'number' && Number.isFinite(at));
   return {
     day,
     attempts: rows.length,
@@ -66,6 +78,7 @@ export function todayFromRows(
     eaten: best.eaten,
     bestCombo: best.bestCombo,
     status,
+    usedAt,
   };
 }
 
@@ -166,18 +179,21 @@ export async function redeemCode(
   await db.prepare(DELETE_CODE).bind(row.playerId).run();
   await db.prepare(DELETE_TRY).bind(ipHash).run();
   const stats = await loadStats(db, row.playerId, today);
-  const todaySnap = stats?.today ?? { day: today, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null };
+  const todaySnap = stats?.today ?? { day: today, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [] };
   return { ok: true, playerId: row.playerId, name: row.name, today: todaySnap, history: stats?.history ?? {} };
 }
 
 export async function loadStats(db: TransferDb, playerId: string, today: number): Promise<PlayerStats | null> {
   const player = await db.prepare(GET_PLAYER).bind(playerId).first<{ playerId: string }>();
   if (!player) return null;
-  const rows = await allFromD1<{ day: number; eaten: number; bestCombo: number; status: 'complete' | 'blocked' }>(
-    db,
-    ALL_ATTEMPTS,
-    playerId,
-  );
+  const rows = await allFromD1<{
+    day: number;
+    eaten: number;
+    bestCombo: number;
+    status: 'complete' | 'blocked';
+    attempt?: number;
+    createdAt?: number;
+  }>(db, ALL_ATTEMPTS, playerId);
   const history = historyFromRows(rows);
   const todaySnap = todayFromRows(rows.filter((r) => r.day === today), today);
   return { ...statsFrom(history, today), today: todaySnap, history };

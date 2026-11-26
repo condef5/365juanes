@@ -1,13 +1,15 @@
 import { type Action, eaten, type GameState, initialState, type Puzzle, replay } from './game';
 import {
   ATTEMPTS_PER_WINDOW,
-  usedAttemptsInWindow,
+  availableBalance,
+  countdownKind,
+  limaDayStartUtc,
+  nextWindowGrant,
   windowIndex,
   WINDOWS_PER_DAY,
-  windowAttemptRange,
 } from './windows';
 
-export { ATTEMPTS_PER_WINDOW, WINDOWS_PER_DAY } from './windows';
+export { ATTEMPTS_PER_WINDOW, MAX_HELD_ATTEMPTS, WINDOWS_PER_DAY } from './windows';
 
 export const ATTEMPTS_PER_DAY = WINDOWS_PER_DAY * ATTEMPTS_PER_WINDOW;
 
@@ -17,7 +19,12 @@ export function isBetter(a: GameState, b: GameState): boolean {
   return eaten(a) !== eaten(b) ? eaten(a) > eaten(b) : a.bestCombo > b.bestCombo;
 }
 
-export type PlayLimits = { reserved?: number; alreadyComplete?: boolean; now?: number };
+export type PlayLimits = {
+  reserved?: number;
+  alreadyComplete?: boolean;
+  now?: number;
+  usedAt?: readonly number[];
+};
 
 export function summarize(puzzle: Puzzle, play: DayPlay, limits: PlayLimits = {}) {
   const reserved = limits.reserved ?? 0;
@@ -27,20 +34,15 @@ export function summarize(puzzle: Puzzle, play: DayPlay, limits: PlayLimits = {}
   const best = finished.reduce<GameState | null>((top, s) => (top === null || isBetter(s, top) ? s : top), null);
   const current = states.at(-1) ?? initialState();
   const potEmptied = limits.alreadyComplete || finished.some((s) => s.status === 'complete');
-  const used = finished.length + reserved;
-  const currentWindow = windowIndex(now);
-  const range = windowAttemptRange(currentWindow);
-  const windowUsed = usedAttemptsInWindow(used, currentWindow);
-  const windowLeft = Math.max(0, ATTEMPTS_PER_WINDOW - windowUsed);
-  const windowOver = windowLeft === 0;
-  const lastWindow = currentWindow === WINDOWS_PER_DAY - 1;
-  const reservedOver = play.length === 0 && (windowOver || !!limits.alreadyComplete);
-  const dayOver = potEmptied || (lastWindow && windowOver);
-  const canRetry = !dayOver && !windowOver && current.status !== 'playing' && play.length > 0;
-  const attempt = reserved + Math.max(play.length, 1);
-  const windowAttempt = windowOver
-    ? ATTEMPTS_PER_WINDOW
-    : Math.min(ATTEMPTS_PER_WINDOW, Math.max(1, attempt - range.start + 1));
+  const usedAt = limits.usedAt ?? [];
+  const attemptsLeft = availableBalance(usedAt, now, limaDayStartUtc(now));
+  const attemptsOver = attemptsLeft === 0;
+  const lastWindow = windowIndex(now) === WINDOWS_PER_DAY - 1;
+  const reservedOver = play.length === 0 && (attemptsOver || !!limits.alreadyComplete);
+  const dayOver = potEmptied || (attemptsOver && nextWindowGrant(attemptsLeft, now) === 0 && lastWindow);
+  const canRetry = !dayOver && !attemptsOver && current.status !== 'playing' && play.length > 0;
+  const used = reserved + finished.length;
+  const attempt = reservedOver || (play.length === 0 && attemptsOver) ? Math.max(used, 1) : reserved + Math.max(play.length, 1);
   return {
     states,
     finished,
@@ -51,12 +53,11 @@ export function summarize(puzzle: Puzzle, play: DayPlay, limits: PlayLimits = {}
     canRetry,
     reserved,
     reservedOver,
-    windowIndex: currentWindow,
-    windowUsed,
-    windowLeft,
-    windowOver,
-    windowAttempt,
+    attemptsLeft,
+    attemptsOver,
     lastWindow,
+    countdownKind: countdownKind(attemptsLeft, now),
+    windowIndex: windowIndex(now),
   };
 }
 

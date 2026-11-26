@@ -1,3 +1,5 @@
+import type { CountdownKind } from '../engine/windows';
+
 export function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -42,17 +44,27 @@ export function formatWindowCountdown(ms: number): string {
   return `${hours} h ${minutes} min ${seconds} s`;
 }
 
-export function nextAttemptsLabel(lastWindow: boolean): string {
-  return lastWindow ? 'La olla vuelve a hervir en' : 'Se cocinan más intentos en';
+export function nextAttemptsLabel(kind: CountdownKind): string {
+  if (kind === 'full') return 'La olla está llena';
+  if (kind === 'tomorrow') return 'La olla vuelve a hervir en';
+  return 'Se cocinan más intentos en';
 }
 
 /** Static header line; the live clock lives in AttemptsCountdown so this text does not jitter. */
-export function nextAttemptsWaiting(lastWindow: boolean): string {
-  return lastWindow ? 'La olla vuelve a hervir mañana.' : 'Se cocinan más intentos en el próximo turno.';
+export function nextAttemptsWaiting(kind: CountdownKind): string {
+  if (kind === 'full') return 'La olla está llena: usa un intento para que el próximo turno sume más.';
+  if (kind === 'tomorrow') return 'La olla vuelve a hervir mañana.';
+  return 'Se cocinan más intentos en el próximo turno.';
 }
 
-export function nextAttemptsCopy(ms: number, lastWindow: boolean): string {
+export function nextAttemptsCopy(ms: number, kind: CountdownKind): string {
+  if (kind === 'full') return 'la olla está llena';
   const when = formatWindowCountdown(ms);
-  const lead = lastWindow ? 'la olla vuelve a hervir en' : 'se cocinan más intentos en';
+  const lead = kind === 'tomorrow' ? 'la olla vuelve a hervir en' : 'se cocinan más intentos en';
   return `${lead} ${when}`;
+}
+
+/** "1 disponible" / "3 disponibles" */
+export function disponiblesLabel(n: number): string {
+  return n === 1 ? '1 disponible' : `${n} disponibles`;
 }

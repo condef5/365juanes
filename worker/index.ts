@@ -1,7 +1,7 @@
 import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/workers-types';
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { attemptRejection } from '../src/engine/windows';
-import { dayNumber } from '../src/engine/day';
+import { dayNumber, dayStartUtc } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
 import type { HallEntry, HallResponse, LeaderboardEntry, LeaderboardResponse, Standing, SubmitResponse } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey, RELEASED_NAME } from '../src/names';
@@ -9,7 +9,6 @@ import { issueCode, loadStats, redeemCode } from './transfer';
 import {
   HALL,
   INSERT_ATTEMPT,
-  LAST_ATTEMPT,
   RELEASE_PLAYER,
   STANDING,
   TOP,
@@ -174,18 +173,22 @@ async function submitScore(env: Env, request: Request) {
   if (!state) return json({ error: 'illegal action' }, 422);
   if (state.status === 'playing') return json({ error: 'game not finished' }, 422);
 
-  // Reject before claiming a name, so a closed window does not register the player.
-  // A resend of a saved row is fine (INSERT OR IGNORE keeps the first); filling a skipped
-  // gap is not. Attempts belong to 8-hour Lima windows; a late finish from the previous
-  // window is allowed within the grace period.
-  const { last } = (await env.DB.prepare(LAST_ATTEMPT).bind(submission.playerId, submission.day).first<{ last: number }>())!;
-  const alreadySaved = await env.DB.prepare(
-    'SELECT 1 AS ok FROM attempts WHERE player_id = ? AND day = ? AND attempt = ?',
-  )
-    .bind(submission.playerId, submission.day, submission.attempt)
-    .first<{ ok: number }>();
+  // Reject before claiming a name, so a player with no attempts left is not registered.
+  // A resend of a saved row is fine (INSERT OR IGNORE keeps the first); filling a gap
+  // is not. Attempt numbers are sequential; unused tries carry to the next 8-hour window
+  // up to 4 held. Balance is rebuilt from created_at of today's rows.
+  const rows = (
+    await env.DB.prepare(
+      'SELECT attempt, created_at AS createdAt FROM attempts WHERE player_id = ? AND day = ? ORDER BY attempt',
+    )
+      .bind(submission.playerId, submission.day)
+      .all<{ attempt: number; createdAt: number }>()
+  ).results ?? [];
+  const last = rows.at(-1)?.attempt ?? 0;
+  const alreadySaved = rows.some((row) => row.attempt === submission.attempt);
   if (!alreadySaved) {
-    const rejection = attemptRejection(submission.attempt, last);
+    const usedAt = rows.map((row) => row.createdAt);
+    const rejection = attemptRejection(submission.attempt, last, usedAt, Date.now(), dayStartUtc(submission.day));
     if (rejection) return json({ error: rejection.error, next: rejection.next }, 409);
   }
 

@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from 'solid-js';
 import { type DayPlay, isValidPlay, summarize } from '../engine/attempts';
-import { resolvePlayBase } from '../engine/windows';
+import { limaDayStartUtc, mergeUsedAt, resolvePlayBase, WINDOW_MS } from '../engine/windows';
 import {
   type Action,
   applyAction,
@@ -51,6 +51,33 @@ export function createDailyGame(
   const [alreadyComplete, setAlreadyComplete] = createSignal(
     snap?.day === day && snap.status === 'complete' && initialReserved > 0,
   );
+
+  function localFinishTimes(base: number, play: DayPlay): number[] {
+    const finished = summarize(puzzle, play).finished.length;
+    const saved = storage.playTimes(day);
+    if (saved.length >= finished) return saved.slice(0, finished);
+    const times = saved.slice();
+    const start = limaDayStartUtc();
+    while (times.length < finished) {
+      const attemptNumber = base + times.length + 1;
+      const window = Math.min(2, Math.floor((attemptNumber - 1) / 2));
+      times.push(start + window * WINDOW_MS + ((attemptNumber - 1) % 2) + 1);
+    }
+    storage.setPlayTimes(day, times);
+    return times;
+  }
+
+  function combinedUsedAt(base: number, play: DayPlay, serverUsedAt: readonly number[] = []): number[] {
+    return mergeUsedAt({
+      serverUsedAt,
+      localTimes: localFinishTimes(base, play),
+      reserved: base,
+    });
+  }
+
+  const [usedAt, setUsedAt] = createSignal(
+    combinedUsedAt(initialReserved, dayPlay(), snap?.day === day ? (snap.usedAt ?? []) : []),
+  );
   // Quarter turns the player added with the Giro, starting from how the piece was dealt.
   const [quarterTurns, setQuarterTurns] = createSignal(0);
   const [chiliArmed, setChiliArmed] = createSignal(false);
@@ -66,7 +93,13 @@ export function createDailyGame(
     flashTimer = setTimeout(() => setFlash(null), 2800);
   }
 
-  const summary = createMemo(() => summarize(puzzle, dayPlay(), { reserved: reserved(), alreadyComplete: alreadyComplete() }));
+  const summary = createMemo(() =>
+    summarize(puzzle, dayPlay(), {
+      reserved: reserved(),
+      alreadyComplete: alreadyComplete(),
+      usedAt: usedAt(),
+    }),
+  );
   const state = createMemo(() => summary().current);
   const board = createMemo(() => clearing()?.boardBeforeClear ?? state().board);
   const canRotate = createMemo(() => state().rotateTurns > 0);
@@ -94,11 +127,22 @@ export function createDailyGame(
     setTimeout(() => setRejected([]), 400);
   }
 
+  function recordFinish(play: DayPlay, at = Date.now()) {
+    const finished = summarize(puzzle, play).finished.length;
+    const times = storage.playTimes(day).slice();
+    while (times.length < finished) times.push(at);
+    storage.setPlayTimes(day, times);
+    const server = storage.serverToday();
+    setUsedAt(combinedUsedAt(reserved(), play, server?.day === day ? (server.usedAt ?? []) : []));
+  }
+
   function commit(action: Action): GameState | null {
     const next = applyAction(state(), puzzle, action);
     if (!next) return null;
     const attempts = dayPlay().length === 0 ? [[]] : dayPlay();
-    savePlay([...attempts.slice(0, -1), [...attempts.at(-1)!, action]]);
+    const play = [...attempts.slice(0, -1), [...attempts.at(-1)!, action]];
+    savePlay(play);
+    if (next.status !== 'playing') recordFinish(play);
     return next;
   }
 
@@ -121,7 +165,7 @@ export function createDailyGame(
     setTimeout(() => settleTurn(next), CLEAR_ANIMATION_MS);
   }
 
-  function applyLimits(limits: { lastAttempt: number; alreadyComplete: boolean }) {
+  function applyLimits(limits: { lastAttempt: number; alreadyComplete: boolean; usedAt?: readonly number[] }) {
     const base = resolvePlayBase({
       serverLast: limits.lastAttempt,
       localLength: dayPlay().length,
@@ -130,6 +174,7 @@ export function createDailyGame(
     storage.setPlayBase(day, base);
     setReserved(base);
     setAlreadyComplete(limits.alreadyComplete);
+    setUsedAt(combinedUsedAt(base, dayPlay(), limits.usedAt ?? []));
   }
 
   function newAttempt() {

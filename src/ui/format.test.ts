@@ -7,6 +7,7 @@ import {
   nextAttemptsWaiting,
   ollasVaciadas,
   windowCountdownParts,
+  disponiblesLabel,
 } from './format';
 
 test('ollasVaciadas uses the singular and the plural', () => {
@@ -36,16 +37,27 @@ test('formatWindowCountdown keeps a stable hours-minutes-seconds shape', () => {
   expect(formatWindowCountdown(8 * 3_600_000).length).toBe(formatWindowCountdown(0).length);
 });
 
-test('nextAttemptsCopy points at the next window or at tomorrow\'s olla', () => {
-  expect(nextAttemptsCopy(3 * 3_600_000 + 12 * 60_000, false)).toBe(
+test('nextAttemptsCopy points at the next window, tomorrow, or a full olla', () => {
+  expect(nextAttemptsCopy(3 * 3_600_000 + 12 * 60_000, 'next')).toBe(
     'se cocinan más intentos en 03 h 12 min 00 s',
   );
-  expect(nextAttemptsCopy(90 * 60_000, true)).toBe('la olla vuelve a hervir en 01 h 30 min 00 s');
+  expect(nextAttemptsCopy(90 * 60_000, 'tomorrow')).toBe('la olla vuelve a hervir en 01 h 30 min 00 s');
+  expect(nextAttemptsCopy(90 * 60_000, 'full')).toBe('la olla está llena');
 });
 
 test('nextAttemptsLabel and nextAttemptsWaiting stay in sentence case', () => {
-  expect(nextAttemptsLabel(false)).toBe('Se cocinan más intentos en');
-  expect(nextAttemptsLabel(true)).toBe('La olla vuelve a hervir en');
-  expect(nextAttemptsWaiting(false)).toBe('Se cocinan más intentos en el próximo turno.');
-  expect(nextAttemptsWaiting(true)).toBe('La olla vuelve a hervir mañana.');
+  expect(nextAttemptsLabel('next')).toBe('Se cocinan más intentos en');
+  expect(nextAttemptsLabel('tomorrow')).toBe('La olla vuelve a hervir en');
+  expect(nextAttemptsLabel('full')).toBe('La olla está llena');
+  expect(nextAttemptsWaiting('next')).toBe('Se cocinan más intentos en el próximo turno.');
+  expect(nextAttemptsWaiting('tomorrow')).toBe('La olla vuelve a hervir mañana.');
+  expect(nextAttemptsWaiting('full')).toBe(
+    'La olla está llena: usa un intento para que el próximo turno sume más.',
+  );
+});
+
+test('disponiblesLabel uses the singular and the plural', () => {
+  expect(disponiblesLabel(1)).toBe('1 disponible');
+  expect(disponiblesLabel(0)).toBe('0 disponibles');
+  expect(disponiblesLabel(4)).toBe('4 disponibles');
 });

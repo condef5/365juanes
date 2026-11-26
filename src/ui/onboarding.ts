@@ -1,4 +1,3 @@
-import { ATTEMPTS_PER_WINDOW } from '../engine/attempts';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { HintId, HintsSeen } from '../storage';
 
@@ -14,7 +13,7 @@ export const helpCopy = {
     `Vacía la olla de ${POT_SIZE} juanes. Toca una casilla para servir tus platos; junta 3 iguales en fila o columna.`,
     `Cada turno seguido que limpies sube el combo. En ×${REWARD_EVERY_COMBO} ganas una ayuda.`,
     `Charapita: tócala y luego la mesa para quemar un área de 3×3. Giro: toca tus platos para girarlos durante ${ITEM_TURNS} turnos.`,
-    `Tienes ${ATTEMPTS_PER_WINDOW} intentos cada 8 horas con los mismos platos. Al ranking va tu mejor intento del día.`,
+    'Cada 8 horas se cocinan 2 intentos más; puedes guardar hasta 4. Al ranking va tu mejor intento del día.',
   ],
   action: 'Listo',
 } as const;
@@ -65,7 +64,7 @@ export function attemptHintCopy(
   }
   return {
     title: 'Se acabaron los intentos de este turno',
-    description: 'Nuevos intentos cuando abra el siguiente turno de 8 horas. Al ranking va tu mejor intento del día.',
+    description: 'En el próximo turno se cocinan 2 intentos más; puedes guardar hasta 4. Al ranking va tu mejor intento del día.',
   };
 }
 

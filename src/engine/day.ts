@@ -8,6 +8,11 @@ export function dayNumber(now = Date.now()): number {
   return Math.floor((now + LIMA_OFFSET_MS) / DAY_MS) - LAUNCH_DAY + 1;
 }
 
+/** UTC timestamp of midnight in Lima for the given challenge day. */
+export function dayStartUtc(day: number): number {
+  return (LAUNCH_DAY + day - 1) * DAY_MS - LIMA_OFFSET_MS;
+}
+
 export function msUntilNextDay(now = Date.now()): number {
   const local = now + LIMA_OFFSET_MS;
   return DAY_MS - (local % DAY_MS);

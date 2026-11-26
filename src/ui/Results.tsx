@@ -8,8 +8,8 @@ import {
   DialogTitle,
 } from '@ui-sdk/solid/dialog';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import { ATTEMPTS_PER_WINDOW, WINDOWS_PER_DAY, type summarize } from '../engine/attempts';
-import { msUntilNextWindow, windowAttemptRange } from '../engine/windows';
+import { type summarize } from '../engine/attempts';
+import { msUntilNextWindow } from '../engine/windows';
 import { msUntilNextDay } from '../engine/day';
 import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
@@ -67,23 +67,21 @@ export function Results(props: {
     const record = previousRecord();
     return record !== null && heroEaten() > record;
   });
-  const attemptTiles = createMemo(() =>
-    Array.from({ length: WINDOWS_PER_DAY }, (_, window) => {
-      const { start, end } = windowAttemptRange(window);
-      const reserved = props.summary.reserved;
-      const tiles = Array.from({ length: ATTEMPTS_PER_WINDOW }, (_, offset) => {
-        const number = start + offset;
-        const localIndex = number - reserved - 1;
-        const state = localIndex >= 0 ? props.summary.finished[localIndex] : undefined;
-        return {
-          number,
-          eaten: state ? eaten(state) : null,
-          best: state !== undefined && state === props.summary.best,
-        };
-      });
-      return { window, start, end, tiles };
-    }),
-  );
+  const attemptTiles = createMemo(() => {
+    const reserved = props.summary.reserved;
+    const used = reserved + props.summary.finished.length;
+    const slots = props.summary.dayOver ? used : used + props.summary.attemptsLeft;
+    return Array.from({ length: Math.max(slots, used, 1) }, (_, i) => {
+      const number = i + 1;
+      if (i < reserved) return { number, eaten: null as number | null, best: false };
+      const state = props.summary.finished[i - reserved];
+      return {
+        number,
+        eaten: state ? eaten(state) : null,
+        best: state !== undefined && state === props.summary.best,
+      };
+    });
+  });
 
   onSettled(() => {
     const id = setInterval(() => {
@@ -105,7 +103,7 @@ export function Results(props: {
             <p class="text-xs font-medium uppercase tracking-wide text-muted">
               {props.summary.dayOver
                 ? `365 juanes #${props.day}`
-                : `Intento ${props.summary.windowAttempt} de ${ATTEMPTS_PER_WINDOW}`}
+                : `Intento ${props.summary.attempt}`}
             </p>
             <DialogTitle class="text-2xl font-semibold leading-tight">
               {hero().status === 'complete'
@@ -116,10 +114,10 @@ export function Results(props: {
             </DialogTitle>
             <DialogDescription class="text-sm text-muted">
               {props.summary.canRetry
-                ? attemptsLeftText(props.summary.windowLeft)
-                : props.summary.dayOver && !props.summary.windowOver
+                ? attemptsLeftText(props.summary.attemptsLeft)
+                : props.summary.dayOver
                   ? 'Vuelve mañana por otra olla.'
-                  : nextAttemptsWaiting(props.summary.lastWindow)}
+                  : nextAttemptsWaiting(props.summary.countdownKind)}
             </DialogDescription>
           </header>
 
@@ -176,8 +174,8 @@ export function Results(props: {
                       <RotateIcon size={18} /> Intentar de nuevo
                     </Button>
                   </Show>
-                  <Show when={props.summary.windowOver && !props.summary.dayOver}>
-                    <AttemptsCountdown reloadWhen capitalize class="py-1" />
+                  <Show when={props.summary.attemptsOver && !props.summary.dayOver}>
+                    <AttemptsCountdown kind={props.summary.countdownKind} reloadWhen capitalize class="py-1" />
                   </Show>
                   <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>
                     <ShareIcon size={16} /> Compartir
@@ -189,29 +187,20 @@ export function Results(props: {
             <section class="flex flex-col gap-2">
               <SectionLabel>Tus intentos</SectionLabel>
               <div class="grid grid-cols-3 gap-2">
-                <For each={attemptTiles()} keyed={(group) => group.window}>
-                  {(group) => (
-                    <div class="flex flex-col gap-1 rounded-xl bg-surface px-2 py-2">
-                      <span class="text-center text-xs font-medium uppercase tracking-wide text-muted">
-                        {['00–8 h', '8–16 h', '16–24 h'][group().window]}
+                <For each={attemptTiles()} keyed={(tile) => tile.number}>
+                  {(tile) => (
+                    <div
+                      class={[
+                        'flex flex-col items-center gap-0.5 rounded-xl px-2 py-3',
+                        tile().eaten === null ? 'border border-dashed border-line' : 'bg-surface',
+                        { 'ring-2 ring-accent': tile().best },
+                      ]}
+                    >
+                      <span class="text-xs text-muted">Intento {tile().number}</span>
+                      <span class="font-mono text-xl font-semibold tabular-nums">{tile().eaten ?? '—'}</span>
+                      <span class={['h-4 text-xs font-semibold', tile().best ? 'text-accent' : 'text-transparent']}>
+                        mejor
                       </span>
-                      <For each={group().tiles} keyed={(tile) => tile.number}>
-                        {(tile) => (
-                          <div
-                            class={[
-                              'flex flex-col items-center gap-0.5 rounded-lg px-1 py-2',
-                              tile().eaten === null ? 'border border-dashed border-line' : 'bg-raised',
-                              { 'ring-2 ring-accent': tile().best },
-                            ]}
-                          >
-                            <span class="text-xs text-muted">Intento {tile().number}</span>
-                            <span class="font-mono text-xl font-semibold tabular-nums">{tile().eaten ?? '—'}</span>
-                            <span class={['h-4 text-xs font-semibold', tile().best ? 'text-accent' : 'text-transparent']}>
-                              mejor
-                            </span>
-                          </div>
-                        )}
-                      </For>
                     </div>
                   )}
                 </For>

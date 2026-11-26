@@ -3,7 +3,7 @@ import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
 import { AttemptOrderError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
-import { ATTEMPTS_PER_WINDOW, summarize } from '../engine/attempts';
+import { summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
@@ -96,6 +96,7 @@ export function App() {
     storage.setPlayerId(result.playerId);
     storage.setPlayerName(result.name);
     storage.setPlay(day, []);
+    storage.setPlayTimes(day, []);
     const nextHistory = { ...result.history };
     if (nextHistory[day]) nextHistory[day] = { ...nextHistory[day]!, submitted: 0 };
     storage.setHistory(nextHistory);
@@ -174,7 +175,7 @@ export function App() {
 
   function endAttempt() {
     saveResult({});
-    const remaining = game.summary().windowLeft;
+    const remaining = game.summary().attemptsLeft;
     const lastWindow = game.summary().lastWindow;
     teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete', lastWindow));
     setTimeout(() => setResultsOpen(true), 700);
@@ -249,6 +250,7 @@ export function App() {
         game.applyLimits({
           lastAttempt,
           alreadyComplete: stats.today.status === 'complete' && lastAttempt > localFinished,
+          usedAt: stats.today.usedAt ?? [],
         });
       })
       .catch(() => {});
@@ -342,11 +344,11 @@ export function App() {
               </p>
               <Show when={game.summary().canRetry}>
                 <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
-                  <RotateIcon size={18} /> Intentar de nuevo ({game.summary().windowAttempt + 1} de {ATTEMPTS_PER_WINDOW})
+                  <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1})
                 </button>
               </Show>
-              <Show when={game.summary().windowOver && !game.summary().dayOver}>
-                <AttemptsCountdown reloadWhen capitalize />
+              <Show when={game.summary().attemptsOver && !game.summary().dayOver}>
+                <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen capitalize />
               </Show>
               <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
                 Ver resultados

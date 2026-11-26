@@ -1,11 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show, createSignal, onSettled } from 'solid-js';
-import { ATTEMPTS_PER_WINDOW } from '../engine/attempts';
-import { msUntilNextWindow, windowIndex } from '../engine/windows';
+import { type CountdownKind, msUntilNextWindow } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
 import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
-import { nextAttemptsCopy, nextAttemptsLabel, windowCountdownParts } from './format';
+import { disponiblesLabel, nextAttemptsCopy, nextAttemptsLabel, windowCountdownParts } from './format';
 import { Piece } from './Piece';
 
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
@@ -29,7 +28,12 @@ function CountdownUnit(props: { value: string; unit: string; pulse?: boolean }) 
   );
 }
 
-export function AttemptsCountdown(props: { reloadWhen?: boolean; class?: string; capitalize?: boolean }) {
+export function AttemptsCountdown(props: {
+  kind: CountdownKind;
+  reloadWhen?: boolean;
+  class?: string;
+  capitalize?: boolean;
+}) {
   const [now, setNow] = createSignal(Date.now());
   onSettled(() => {
     const id = setInterval(() => {
@@ -41,12 +45,11 @@ export function AttemptsCountdown(props: { reloadWhen?: boolean; class?: string;
     }, 1000);
     return () => clearInterval(id);
   });
-  const lastWindow = () => windowIndex(now()) === 2;
   const remaining = () => msUntilNextWindow(now());
   const parts = () => windowCountdownParts(remaining());
-  const announced = () => nextAttemptsCopy(remaining(), lastWindow());
+  const announced = () => nextAttemptsCopy(remaining(), props.kind);
   const label = () => {
-    const text = nextAttemptsLabel(lastWindow());
+    const text = nextAttemptsLabel(props.kind);
     if (!props.capitalize) return text.charAt(0).toLowerCase() + text.slice(1);
     return text;
   };
@@ -58,11 +61,13 @@ export function AttemptsCountdown(props: { reloadWhen?: boolean; class?: string;
         </span>
         <span class="attempts-label">{label()}</span>
       </span>
-      <span class="attempts-clock" aria-hidden="true">
-        <CountdownUnit value={parts().hours} unit="h" />
-        <CountdownUnit value={parts().minutes} unit="min" />
-        <CountdownUnit value={parts().seconds} unit="s" pulse />
-      </span>
+      <Show when={props.kind !== 'full'}>
+        <span class="attempts-clock" aria-hidden="true">
+          <CountdownUnit value={parts().hours} unit="h" />
+          <CountdownUnit value={parts().minutes} unit="min" />
+          <CountdownUnit value={parts().seconds} unit="s" pulse />
+        </span>
+      </Show>
     </div>
   );
 }
@@ -75,9 +80,9 @@ export function Hud(props: { game: DailyGame }) {
     <div class="flex w-full flex-col gap-1.5">
       <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
       <Stat label="Intento">
-        <span class="font-mono text-lg font-semibold leading-none tabular-nums">
-          {game.summary().windowAttempt}
-          <span class="text-sm text-muted"> de {ATTEMPTS_PER_WINDOW}</span>
+        <span class="flex flex-col gap-0.5">
+          <span class="font-mono text-lg font-semibold leading-none tabular-nums">{game.summary().attempt}</span>
+          <span class="text-[11px] font-semibold leading-none text-muted">{disponiblesLabel(game.summary().attemptsLeft)}</span>
         </span>
       </Stat>
       <Stat label="Combo" hot={game.state().combo >= 3}>
@@ -120,7 +125,7 @@ export function Hud(props: { game: DailyGame }) {
         </span>
       </Stat>
       </div>
-      <AttemptsCountdown reloadWhen={!playing()} capitalize />
+      <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen={!playing()} capitalize />
     </div>
   );
 }
