@@ -17,7 +17,7 @@ Juega en [365juanes.tingo.pe](https://365juanes.tingo.pe).
 - Tres o más iguales en fila o columna desaparecen. Cada plato que eliminas es un juane menos en la olla.
 - Cada turno seguido en que limpias algo sube tu combo. Al llegar a ×5 ganas una ayuda al azar.
 - Empiezas el día con 2 charapitas (queman un área de 3×3) y 1 giro (durante 5 turnos puedes rotar los platos).
-- Tienes 3 intentos con los mismos platos. Al ranking va el intento en que más juanes comiste.
+- Tienes 2 intentos cada 8 horas (00:00, 08:00 y 16:00, hora de Lima) con los mismos platos. Los que no uses no pasan al siguiente tramo. Al ranking va el intento en que más juanes comiste en el día.
 
 ## Características
 

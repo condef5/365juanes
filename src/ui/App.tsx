@@ -3,7 +3,7 @@ import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
 import { AttemptOrderError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
-import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
+import { ATTEMPTS_PER_WINDOW, summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
@@ -12,7 +12,7 @@ import { type DayResult, type HintId, storage } from '../storage';
 import { normalizeCode } from '../transfer';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
-import { Dock, Hint, Hud } from './Hud';
+import { AttemptsCountdown, Dock, Hint, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
@@ -174,8 +174,9 @@ export function App() {
 
   function endAttempt() {
     saveResult({});
-    const remaining = ATTEMPTS_PER_DAY - game.summary().finished.length - game.summary().reserved;
-    teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete'));
+    const remaining = game.summary().windowLeft;
+    const lastWindow = game.summary().lastWindow;
+    teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete', lastWindow));
     setTimeout(() => setResultsOpen(true), 700);
     if (playerName()) {
       submitPending(playerName()).catch((error) => {
@@ -243,9 +244,12 @@ export function App() {
         storage.setHistory(stats.history);
         setHistory(stats.history);
         storage.setServerToday(stats.today);
+        const lastAttempt = stats.today.lastAttempt ?? stats.today.attempts;
         const localFinished = summarize(game.puzzle, storage.play(day)).finished.length;
-        const reserved = Math.max(0, stats.today.attempts - localFinished);
-        game.applyLimits({ reserved, alreadyComplete: stats.today.status === 'complete' && reserved > 0 });
+        game.applyLimits({
+          lastAttempt,
+          alreadyComplete: stats.today.status === 'complete' && lastAttempt > localFinished,
+        });
       })
       .catch(() => {});
     addEventListener('pointerdown', preload, { once: true });
@@ -338,8 +342,11 @@ export function App() {
               </p>
               <Show when={game.summary().canRetry}>
                 <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
-                  <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1} de {ATTEMPTS_PER_DAY})
+                  <RotateIcon size={18} /> Intentar de nuevo ({game.summary().windowAttempt + 1} de {ATTEMPTS_PER_WINDOW})
                 </button>
+              </Show>
+              <Show when={game.summary().windowOver && !game.summary().dayOver}>
+                <AttemptsCountdown reloadWhen capitalize />
               </Show>
               <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
                 Ver resultados

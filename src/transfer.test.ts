@@ -207,7 +207,7 @@ test('redeeming adopts the same player and shares their attempts', async () => {
   addAttempt(db, redeemed.playerId, 2, 3, 90, 1);
   const last = db.query(LAST_ATTEMPT).get(redeemed.playerId, 2) as { last: number };
   expect(last.last).toBe(3);
-  expect(3 + 1 > ATTEMPTS_PER_DAY).toBe(true);
+  expect(last.last < ATTEMPTS_PER_DAY).toBe(true);
 
   const counts = db
     .query('SELECT player_id AS id, COUNT(*) AS n FROM attempts WHERE day = 2 GROUP BY player_id')

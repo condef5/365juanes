@@ -1,5 +1,6 @@
 import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/workers-types';
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
+import { attemptRejection } from '../src/engine/windows';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
 import type { HallEntry, HallResponse, LeaderboardEntry, LeaderboardResponse, Standing, SubmitResponse } from '../src/leaderboard-types';
@@ -173,12 +174,23 @@ async function submitScore(env: Env, request: Request) {
   if (!state) return json({ error: 'illegal action' }, 422);
   if (state.status === 'playing') return json({ error: 'game not finished' }, 422);
 
+  // Reject before claiming a name, so a closed window does not register the player.
+  // A resend of a saved row is fine (INSERT OR IGNORE keeps the first); filling a skipped
+  // gap is not. Attempts belong to 8-hour Lima windows; a late finish from the previous
+  // window is allowed within the grace period.
+  const { last } = (await env.DB.prepare(LAST_ATTEMPT).bind(submission.playerId, submission.day).first<{ last: number }>())!;
+  const alreadySaved = await env.DB.prepare(
+    'SELECT 1 AS ok FROM attempts WHERE player_id = ? AND day = ? AND attempt = ?',
+  )
+    .bind(submission.playerId, submission.day, submission.attempt)
+    .first<{ ok: number }>();
+  if (!alreadySaved) {
+    const rejection = attemptRejection(submission.attempt, last);
+    if (rejection) return json({ error: rejection.error, next: rejection.next }, 409);
+  }
+
   const claim = await ensurePlayer(env, submission.playerId, submission.name);
   if (claim !== 'ok') return claimError(claim);
-
-  // A resend of a saved attempt is fine (INSERT OR IGNORE keeps the first); skipping ahead is not.
-  const { last } = (await env.DB.prepare(LAST_ATTEMPT).bind(submission.playerId, submission.day).first<{ last: number }>())!;
-  if (submission.attempt > last + 1) return json({ error: 'attempt out of order', next: last + 1 }, 409);
 
   await env.DB.prepare(INSERT_ATTEMPT)
     .bind(

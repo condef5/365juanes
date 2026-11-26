@@ -8,13 +8,15 @@ import {
   DialogTitle,
 } from '@ui-sdk/solid/dialog';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import { ATTEMPTS_PER_DAY, type summarize } from '../engine/attempts';
+import { ATTEMPTS_PER_WINDOW, WINDOWS_PER_DAY, type summarize } from '../engine/attempts';
+import { msUntilNextWindow, windowAttemptRange } from '../engine/windows';
 import { msUntilNextDay } from '../engine/day';
 import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
-import { formatCountdown } from './format';
+import { formatCountdown, nextAttemptsCopy } from './format';
+import { AttemptsCountdown } from './Hud';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
 import { PlayerChip, type PlayerIntent } from './Player';
@@ -44,7 +46,11 @@ export function Results(props: {
   onShare: () => void;
   onShowRanking: () => void;
 }) {
-  const [countdown, setCountdown] = createSignal(msUntilNextDay());
+  const [countdown, setCountdown] = createSignal(
+    /* window-over mid-day uses the next window; the day-over footer uses the next day. */
+    msUntilNextWindow(),
+  );
+  const [dayCountdown, setDayCountdown] = createSignal(msUntilNextDay());
 
   const latest = createMemo(() => props.summary.finished.at(-1) ?? props.summary.current);
   const hero = createMemo(() => (props.summary.dayOver ? (props.summary.best ?? latest()) : latest()));
@@ -62,17 +68,30 @@ export function Results(props: {
     return record !== null && heroEaten() > record;
   });
   const attemptTiles = createMemo(() =>
-    Array.from({ length: ATTEMPTS_PER_DAY }, (_, i) => {
-      const state = props.summary.finished[i];
-      return { number: i + 1, eaten: state ? eaten(state) : null, best: state !== undefined && state === props.summary.best };
+    Array.from({ length: WINDOWS_PER_DAY }, (_, window) => {
+      const { start, end } = windowAttemptRange(window);
+      const reserved = props.summary.reserved;
+      const tiles = Array.from({ length: ATTEMPTS_PER_WINDOW }, (_, offset) => {
+        const number = start + offset;
+        const localIndex = number - reserved - 1;
+        const state = localIndex >= 0 ? props.summary.finished[localIndex] : undefined;
+        return {
+          number,
+          eaten: state ? eaten(state) : null,
+          best: state !== undefined && state === props.summary.best,
+        };
+      });
+      return { window, start, end, tiles };
     }),
   );
 
   onSettled(() => {
     const id = setInterval(() => {
-      const left = msUntilNextDay();
-      if (left > countdown()) location.reload();
-      setCountdown(left);
+      const nextWindow = msUntilNextWindow();
+      const nextDay = msUntilNextDay();
+      if (nextWindow > countdown() || nextDay > dayCountdown()) location.reload();
+      setCountdown(nextWindow);
+      setDayCountdown(nextDay);
     }, 1000);
     return () => clearInterval(id);
   });
@@ -84,7 +103,9 @@ export function Results(props: {
         <div class="flex flex-col gap-5">
           <header class="flex flex-col items-center gap-1 px-10 pt-1 text-center">
             <p class="text-xs font-medium uppercase tracking-wide text-muted">
-              {props.summary.dayOver ? `365 juanes #${props.day}` : `Intento ${props.summary.finished.length} de ${ATTEMPTS_PER_DAY}`}
+              {props.summary.dayOver
+                ? `365 juanes #${props.day}`
+                : `Intento ${props.summary.windowAttempt} de ${ATTEMPTS_PER_WINDOW}`}
             </p>
             <DialogTitle class="text-2xl font-semibold leading-tight">
               {hero().status === 'complete'
@@ -95,8 +116,10 @@ export function Results(props: {
             </DialogTitle>
             <DialogDescription class="text-sm text-muted">
               {props.summary.canRetry
-                ? attemptsLeftText(ATTEMPTS_PER_DAY - props.summary.finished.length)
-                : 'Vuelve mañana por otra olla.'}
+                ? attemptsLeftText(props.summary.windowLeft)
+                : props.summary.dayOver && !props.summary.windowOver
+                  ? 'Vuelve mañana por otra olla.'
+                  : `${nextAttemptsCopy(countdown(), props.summary.lastWindow).charAt(0).toUpperCase()}${nextAttemptsCopy(countdown(), props.summary.lastWindow).slice(1)}.`}
             </DialogDescription>
           </header>
 
@@ -148,9 +171,14 @@ export function Results(props: {
                   />
                 </Show>
                 <div class="flex flex-col gap-2">
-                  <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onRetry()}>
-                    <RotateIcon size={18} /> Intentar de nuevo
-                  </Button>
+                  <Show when={props.summary.canRetry}>
+                    <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onRetry()}>
+                      <RotateIcon size={18} /> Intentar de nuevo
+                    </Button>
+                  </Show>
+                  <Show when={props.summary.windowOver && !props.summary.dayOver}>
+                    <AttemptsCountdown reloadWhen capitalize class="py-1" />
+                  </Show>
                   <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>
                     <ShareIcon size={16} /> Compartir
                   </Button>
@@ -161,20 +189,29 @@ export function Results(props: {
             <section class="flex flex-col gap-2">
               <SectionLabel>Tus intentos</SectionLabel>
               <div class="grid grid-cols-3 gap-2">
-                <For each={attemptTiles()} keyed={(t) => t.number}>
-                  {(tile) => (
-                    <div
-                      class={[
-                        'flex flex-col items-center gap-1 rounded-xl px-2 py-3',
-                        tile().eaten === null ? 'border border-dashed border-line' : 'bg-surface',
-                        { 'ring-2 ring-accent': tile().best },
-                      ]}
-                    >
-                      <span class="text-xs text-muted">Intento {tile().number}</span>
-                      <span class="font-mono text-xl font-semibold tabular-nums">{tile().eaten ?? '—'}</span>
-                      <span class={['h-4 text-xs font-semibold', tile().best ? 'text-accent' : 'text-transparent']}>
-                        mejor
+                <For each={attemptTiles()} keyed={(group) => group.window}>
+                  {(group) => (
+                    <div class="flex flex-col gap-1 rounded-xl bg-surface px-2 py-2">
+                      <span class="text-center text-xs font-medium uppercase tracking-wide text-muted">
+                        {['00–8 h', '8–16 h', '16–24 h'][group().window]}
                       </span>
+                      <For each={group().tiles} keyed={(tile) => tile.number}>
+                        {(tile) => (
+                          <div
+                            class={[
+                              'flex flex-col items-center gap-0.5 rounded-lg px-1 py-2',
+                              tile().eaten === null ? 'border border-dashed border-line' : 'bg-raised',
+                              { 'ring-2 ring-accent': tile().best },
+                            ]}
+                          >
+                            <span class="text-xs text-muted">Intento {tile().number}</span>
+                            <span class="font-mono text-xl font-semibold tabular-nums">{tile().eaten ?? '—'}</span>
+                            <span class={['h-4 text-xs font-semibold', tile().best ? 'text-accent' : 'text-transparent']}>
+                              mejor
+                            </span>
+                          </div>
+                        )}
+                      </For>
                     </div>
                   )}
                 </For>
@@ -233,7 +270,7 @@ export function Results(props: {
 
             <footer class="border-t border-line pt-4 text-center text-xs text-muted">
               Próximo reto en{' '}
-              <span class="font-mono font-semibold tabular-nums text-ink">{formatCountdown(countdown())}</span>
+              <span class="font-mono font-semibold tabular-nums text-ink">{formatCountdown(dayCountdown())}</span>
             </footer>
           </Show>
         </div>

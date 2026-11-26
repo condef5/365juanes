@@ -17,7 +17,7 @@ test('summarizes the best attempt with juanes eaten, combo, chilis and attempts 
     turns: [{ kind: 'chili' as const, cells: [], boardBeforeClear: [], cleared: [] }],
   };
   expect(shareText(4, best, 2, 'https://365.test')).toBe(
-    ['365 juanes #4 · 🫔 120/365', `🟩🟩🟩${'⬛'.repeat(7)}`, '🔥 combo x5 · 🌶️ x1 · intentos 2/3', '', 'https://365.test'].join('\n'),
+    ['365 juanes #4 · 🫔 120/365', `🟩🟩🟩${'⬛'.repeat(7)}`, '🔥 combo x5 · 🌶️ x1 · intentos 2/6', '', 'https://365.test'].join('\n'),
   );
 });
 

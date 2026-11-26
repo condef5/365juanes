@@ -40,6 +40,7 @@ export type History = Record<number, DayResult>;
 export type TodaySnapshot = {
   day: number;
   attempts: number;
+  lastAttempt: number;
   eaten: number;
   bestCombo: number;
   status: Exclude<Status, 'playing'> | null;
@@ -98,6 +99,11 @@ export const storage = {
   setServerToday: (snap: TodaySnapshot | null) => write('server-today', snap),
   play: (day: number) => read<DayPlay>(`play:${day}`, []),
   setPlay: (day: number, play: DayPlay) => write(`play:${day}`, play),
+  playBase(day: number): number | null {
+    const value = read<number | null>(`play-base:${day}`, null);
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+  },
+  setPlayBase: (day: number, base: number) => write(`play-base:${day}`, base),
   history: () => parseHistory(read<unknown>('history', {})),
   setHistory: (history: History) => write('history', history),
   tutorialSeen: () => read('tutorial-seen', false),

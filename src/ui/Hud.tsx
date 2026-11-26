@@ -1,9 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { For, Show } from 'solid-js';
-import { ATTEMPTS_PER_DAY } from '../engine/attempts';
+import { For, Show, createSignal, onSettled } from 'solid-js';
+import { ATTEMPTS_PER_WINDOW } from '../engine/attempts';
+import { msUntilNextWindow, windowIndex } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
 import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
+import { nextAttemptsCopy } from './format';
 import { Piece } from './Piece';
 
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
@@ -18,15 +20,37 @@ function Stat(props: { label: string; children: JSX.Element; hot?: boolean; clas
   );
 }
 
+export function AttemptsCountdown(props: { reloadWhen?: boolean; class?: string; capitalize?: boolean }) {
+  const [now, setNow] = createSignal(Date.now());
+  onSettled(() => {
+    const id = setInterval(() => {
+      const next = Date.now();
+      const previous = msUntilNextWindow(now());
+      const upcoming = msUntilNextWindow(next);
+      setNow(next);
+      if (props.reloadWhen && upcoming > previous) location.reload();
+    }, 1000);
+    return () => clearInterval(id);
+  });
+  const copy = () => nextAttemptsCopy(msUntilNextWindow(now()), windowIndex(now()) === 2);
+  return (
+    <p class={['text-center text-xs leading-none text-muted', props.class]} aria-live="polite">
+      {props.capitalize ? copy().charAt(0).toUpperCase() + copy().slice(1) : copy()}
+    </p>
+  );
+}
+
 export function Hud(props: { game: DailyGame }) {
   const game = props.game;
   const comboStep = () => game.state().combo % REWARD_EVERY_COMBO;
+  const playing = () => game.state().status === 'playing' && !game.finished();
   return (
-    <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
+    <div class="flex w-full flex-col gap-1.5">
+      <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
       <Stat label="Intento">
         <span class="font-mono text-lg font-semibold leading-none tabular-nums">
-          {game.summary().attempt}
-          <span class="text-sm text-muted">/{ATTEMPTS_PER_DAY}</span>
+          {game.summary().windowAttempt}
+          <span class="text-sm text-muted"> de {ATTEMPTS_PER_WINDOW}</span>
         </span>
       </Stat>
       <Stat label="Combo" hot={game.state().combo >= 3}>
@@ -68,6 +92,8 @@ export function Hud(props: { game: DailyGame }) {
           />
         </span>
       </Stat>
+      </div>
+      <AttemptsCountdown reloadWhen={!playing()} capitalize />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { createMemo, createSignal } from 'solid-js';
 import { type DayPlay, isValidPlay, summarize } from '../engine/attempts';
+import { resolvePlayBase } from '../engine/windows';
 import {
   type Action,
   applyAction,
@@ -39,8 +40,13 @@ export function createDailyGame(
   const puzzle = puzzleFor(day);
   const [dayPlay, setDayPlay] = createSignal<DayPlay>(restorePlay(day));
   const snap = storage.serverToday();
-  const localFinished = summarize(puzzle, dayPlay()).finished.length;
-  const initialReserved = snap?.day === day ? Math.max(0, snap.attempts - localFinished) : 0;
+  const serverLast = snap?.day === day ? (snap.lastAttempt ?? snap.attempts) : 0;
+  const initialReserved = resolvePlayBase({
+    serverLast,
+    localLength: dayPlay().length,
+    storedBase: storage.playBase(day),
+  });
+  storage.setPlayBase(day, initialReserved);
   const [reserved, setReserved] = createSignal(initialReserved);
   const [alreadyComplete, setAlreadyComplete] = createSignal(
     snap?.day === day && snap.status === 'complete' && initialReserved > 0,
@@ -115,8 +121,14 @@ export function createDailyGame(
     setTimeout(() => settleTurn(next), CLEAR_ANIMATION_MS);
   }
 
-  function applyLimits(limits: { reserved: number; alreadyComplete: boolean }) {
-    setReserved(limits.reserved);
+  function applyLimits(limits: { lastAttempt: number; alreadyComplete: boolean }) {
+    const base = resolvePlayBase({
+      serverLast: limits.lastAttempt,
+      localLength: dayPlay().length,
+      storedBase: storage.playBase(day),
+    });
+    storage.setPlayBase(day, base);
+    setReserved(base);
     setAlreadyComplete(limits.alreadyComplete);
   }
 
@@ -166,7 +178,7 @@ export function createDailyGame(
     const message = flash();
     if (message) return { text: message, tone: 'info' };
     if (!pieceFits(state().board)) return { text: '¡No entran! Usa una charapita para hacer espacio', tone: 'warn' };
-    if (summary().attempt === 1 && state().turns.length === 0) {
+    if (summary().finished.length === 0 && state().turns.length === 0) {
       return { text: 'Toca una casilla', tone: 'info' };
     }
     return null;
