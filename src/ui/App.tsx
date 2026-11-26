@@ -8,28 +8,45 @@ import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
 import { CloseIcon, HelpIcon, PlayerIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
-import { type DayResult, storage } from '../storage';
+import { type DayResult, type HintId, storage } from '../storage';
 import { normalizeCode } from '../transfer';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
 import { Dock, Hint, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
-import { Tutorial } from './Tutorial';
+import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
+import { Tutorial, type TutorialMode } from './Tutorial';
 import { copyText } from './copy';
 import { Player, type PlayerIntent } from './Player';
 
 // Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
 const DevPanel = import.meta.env.DEV ? lazy(() => import('./DevPanel'), { export: 'DevPanel' }) : null;
 
+function maybeResetOnboarding() {
+  if (!import.meta.env.DEV) return;
+  const url = new URL(location.href);
+  if (!url.searchParams.has('onboarding')) return;
+  storage.resetOnboarding();
+}
+
 export function App() {
+  maybeResetOnboarding();
   const day = dayNumber();
-  const game = createDailyGame(day, { onAttemptEnd: endAttempt, onReward: announceReward });
+  const game = createDailyGame(day, {
+    onAttemptEnd: endAttempt,
+    onReward: announceReward,
+    onCombo: teachCombo,
+    onStuck: () => teachHint('chili', chiliHintCopy),
+    onRotateLocked: () => teachHint('rotate', rotateHintCopy),
+    onActivateRotate: () => teachHint('rotate', rotateHintCopy),
+  });
   const [playerId, setPlayerId] = createSignal(storage.playerId());
   const pendingTransfer = normalizeCode(new URL(location.href).searchParams.get('transfer') ?? '');
 
   const [history, setHistory] = createSignal(storage.history());
   const [playerName, setPlayerName] = createSignal(storage.playerName());
+  const [tutorialMode, setTutorialMode] = createSignal<TutorialMode>('intro');
   const [tutorialOpen, setTutorialOpen] = createSignal(!storage.tutorialSeen() && !pendingTransfer);
   const [resultsOpen, setResultsOpen] = createSignal(false);
   const [rankingOpen, setRankingOpen] = createSignal(false);
@@ -144,8 +161,21 @@ export function App() {
     await submitPending(name);
   }
 
+  function teachHint(id: HintId, copy: { title: string; description: string }) {
+    if (storage.hintsSeen()[id]) return;
+    storage.markHintSeen(id);
+    toast(copy.title, { description: copy.description });
+  }
+
+  function teachCombo(combo: number) {
+    if (!shouldShowComboHint(storage.hintsSeen(), combo)) return;
+    teachHint('combo', comboHintCopy);
+  }
+
   function endAttempt() {
     saveResult({});
+    const remaining = ATTEMPTS_PER_DAY - game.summary().finished.length - game.summary().reserved;
+    teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete'));
     setTimeout(() => setResultsOpen(true), 700);
     if (playerName()) {
       submitPending(playerName()).catch((error) => {
@@ -168,6 +198,13 @@ export function App() {
     };
     const where =
       item === 'chili' ? 'La encuentras abajo, en tus ayudas.' : 'Lo encuentras abajo, en tus ayudas.';
+    const firstHint = item === 'chili' ? chiliHintCopy : rotateHintCopy;
+    const hintId: HintId = item;
+    if (!storage.hintsSeen()[hintId]) {
+      storage.markHintSeen(hintId);
+      toast(`¡Combo! Ganaste ${names[item]}`, { description: `${where} ${firstHint.description}` });
+      return;
+    }
     toast(`¡Combo! Ganaste ${names[item]}`, { description: where });
   }
 
@@ -191,6 +228,16 @@ export function App() {
   }
 
   onSettled(() => {
+    if (import.meta.env.DEV) {
+      const hint = new URL(location.href).searchParams.get('hint');
+      if (hint === 'combo') toast(comboHintCopy.title, { description: comboHintCopy.description });
+      else if (hint === 'chili') toast(chiliHintCopy.title, { description: chiliHintCopy.description });
+      else if (hint === 'giro' || hint === 'rotate') toast(rotateHintCopy.title, { description: rotateHintCopy.description });
+      else if (hint === 'attempt') {
+        const copy = attemptHintCopy(2);
+        toast(copy.title, { description: copy.description });
+      }
+    }
     fetchStats(playerId())
       .then((stats) => {
         storage.setHistory(stats.history);
@@ -221,7 +268,10 @@ export function App() {
             data-shape="round"
             aria-label="Cómo jugar"
             ref={clicky()}
-            onClick={() => setTutorialOpen(true)}
+            onClick={() => {
+              setTutorialMode('help');
+              setTutorialOpen(true);
+            }}
           >
             <HelpIcon />
           </button>
@@ -301,6 +351,7 @@ export function App() {
 
       <Tutorial
         open={tutorialOpen()}
+        mode={tutorialMode()}
         onOpenChange={(open) => {
           setTutorialOpen(open);
           if (!open) storage.setTutorialSeen();

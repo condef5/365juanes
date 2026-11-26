@@ -27,7 +27,14 @@ function restorePlay(day: number): DayPlay {
 
 export function createDailyGame(
   day: number,
-  events: { onAttemptEnd: (state: GameState) => void; onReward: (item: Item) => void },
+  events: {
+    onAttemptEnd: (state: GameState) => void;
+    onReward: (item: Item) => void;
+    onCombo?: (combo: number) => void;
+    onStuck?: () => void;
+    onRotateLocked?: () => void;
+    onActivateRotate?: () => void;
+  },
 ) {
   const puzzle = puzzleFor(day);
   const [dayPlay, setDayPlay] = createSignal<DayPlay>(restorePlay(day));
@@ -91,7 +98,10 @@ export function createDailyGame(
 
   function settleTurn(next: GameState) {
     setClearing(null);
-    if (next.status === 'playing') return;
+    if (next.status === 'playing') {
+      if (!pieceFits(next.board) && next.inventory.chili > 0) events.onStuck?.();
+      return;
+    }
     play(next.status === 'complete' ? 'win' : 'lose');
     events.onAttemptEnd(next);
   }
@@ -124,6 +134,7 @@ export function createDailyGame(
       setLockNudge(true);
       setTimeout(() => setLockNudge(false), 400);
       say('Estos platos no giran: usa el Giro');
+      events.onRotateLocked?.();
       return;
     }
     click('rotate');
@@ -134,6 +145,7 @@ export function createDailyGame(
     if (busy() || !commit({ type: 'activate', item })) return;
     click('soundOn');
     say(`Giro: toca tus platos para girarlos, ${ITEM_TURNS} turnos`);
+    events.onActivateRotate?.();
   }
 
   // Dev panel only: the play stops being valid for the ranking (the server rejects grants).
@@ -155,7 +167,7 @@ export function createDailyGame(
     if (message) return { text: message, tone: 'info' };
     if (!pieceFits(state().board)) return { text: '¡No entran! Usa una charapita para hacer espacio', tone: 'warn' };
     if (summary().attempt === 1 && state().turns.length === 0) {
-      return { text: 'Toca una casilla para servir los platos', tone: 'info' };
+      return { text: 'Toca una casilla', tone: 'info' };
     }
     return null;
   });
@@ -181,6 +193,7 @@ export function createDailyGame(
       play('match');
       comboChime(turn.combo + turn.lines - 1);
     }
+    if (turn.kind === 'place' && turn.combo >= 2) events.onCombo?.(turn.combo);
     if (turn.kind === 'place' && turn.reward) events.onReward(turn.reward);
     animate(next, turn);
   }

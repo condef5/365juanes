@@ -68,6 +68,21 @@ export function parseHistory(raw: unknown): History {
   return history;
 }
 
+
+export const HINT_IDS = ['combo', 'chili', 'rotate', 'attempt'] as const;
+export type HintId = (typeof HINT_IDS)[number];
+export type HintsSeen = Record<HintId, boolean>;
+
+export function parseHintsSeen(raw: unknown): HintsSeen {
+  const seen: HintsSeen = { combo: false, chili: false, rotate: false, attempt: false };
+  if (typeof raw !== 'object' || raw === null) return seen;
+  const entry = raw as Record<string, unknown>;
+  for (const id of HINT_IDS) {
+    if (entry[id] === true) seen[id] = true;
+  }
+  return seen;
+}
+
 export const storage = {
   playerId(): string {
     const existing = read<string | null>('player-id', null);
@@ -87,6 +102,13 @@ export const storage = {
   setHistory: (history: History) => write('history', history),
   tutorialSeen: () => read('tutorial-seen', false),
   setTutorialSeen: () => write('tutorial-seen', true),
+  hintsSeen: () => parseHintsSeen(read<unknown>('hints-seen', null)),
+  markHintSeen: (id: HintId) => write('hints-seen', { ...storage.hintsSeen(), [id]: true }),
+  // Dev-only: replay the intro and contextual hints without wiping the player.
+  resetOnboarding: () => {
+    write('tutorial-seen', false);
+    write('hints-seen', parseHintsSeen(null));
+  },
   muted: () => read('muted', false),
   setMuted: (muted: boolean) => write('muted', muted),
 };
