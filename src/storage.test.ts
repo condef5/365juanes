@@ -9,6 +9,7 @@ test('counts the current streak only while it reaches today or yesterday', () =>
     played: 5,
     completed: 5,
     bestEaten: 300,
+    bestDay: 2,
     currentStreak: 2,
     maxStreak: 3,
   });
@@ -17,7 +18,7 @@ test('counts the current streak only while it reaches today or yesterday', () =>
 });
 
 test('starts empty', () => {
-  expect(statsFrom({}, 4)).toEqual({ played: 0, completed: 0, bestEaten: 0, currentStreak: 0, maxStreak: 0 });
+  expect(statsFrom({}, 4)).toEqual({ played: 0, completed: 0, bestEaten: 0, bestDay: null, currentStreak: 0, maxStreak: 0 });
 });
 
 test('reads days saved by older builds without producing NaN', () => {

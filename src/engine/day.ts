@@ -10,3 +10,9 @@ export function msUntilNextDay(now = Date.now()): number {
   const local = now + LIMA_OFFSET_MS;
   return DAY_MS - (local % DAY_MS);
 }
+
+/** Short Spanish date of a challenge, like "26 nov" for #2. */
+export function dayLabel(day: number): string {
+  const date = new Date((LAUNCH_DAY + day - 1) * DAY_MS);
+  return date.toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
+}

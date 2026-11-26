@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { dayNumber, msUntilNextDay } from './day';
+import { dayLabel, dayNumber, msUntilNextDay } from './day';
 import {
   type Action,
   applyAction,
@@ -207,6 +207,14 @@ describe('replay', () => {
     const actions: Action[] = [{ type: 'place', cell: 0, orientation: first }];
     expect(replay(puzzle, actions)).toEqual(replay(puzzle, actions));
     expect(replay(puzzle, [...actions, ...actions])).toBeNull();
+  });
+});
+
+describe('dayLabel', () => {
+  test('names the date of each challenge', () => {
+    expect(dayLabel(1)).toBe('25 nov');
+    expect(dayLabel(2)).toBe('26 nov');
+    expect(dayLabel(7)).toBe('1 dic');
   });
 });
 

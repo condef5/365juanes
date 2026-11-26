@@ -6,82 +6,212 @@ import {
   DialogTitle,
 } from '@ui-sdk/solid/dialog';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
-import { createMemo, Errored, For, Loading, Show } from 'solid-js';
-import { fetchLeaderboard } from '../api';
-import type { LeaderboardEntry } from '../leaderboard-types';
+import type { JSX } from '@solidjs/web';
+import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from 'solid-js';
+import { fetchHall, fetchLeaderboard } from '../api';
+import { dayLabel, msUntilNextDay } from '../engine/day';
+import { POT_SIZE } from '../engine/game';
+import type { HallEntry, LeaderboardEntry } from '../leaderboard-types';
 import { clicky } from '../sound';
-import { CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
+import { betterThan, formatCountdown } from './format';
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
 import { type History, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
 
-function RankingRow(props: { entry: LeaderboardEntry }) {
-  const entry = () => props.entry;
+function Row(props: { rank: number; you: boolean; name: string; city: string | null; children: JSX.Element }) {
   return (
     <li
       class={[
-        'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
-        entry().you ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
+        'grid grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-md px-2 py-1.5',
+        props.you ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
       ]}
     >
-      <Show when={entry().rank <= 3} fallback={<span class="text-center font-mono text-muted tabular-nums">{entry().rank}</span>}>
-        <span class="medal" data-rank={entry().rank}>
-          {entry().rank}
+      <Show when={props.rank <= 3} fallback={<span class="text-center font-mono text-muted tabular-nums">{props.rank}</span>}>
+        <span class="medal" data-rank={props.rank}>
+          {props.rank}
         </span>
       </Show>
       <span class="flex min-w-0 items-baseline gap-1.5">
-        <span class="truncate">
-          {entry().name}
-          <Show when={entry().you}>
+        <span class="max-w-full shrink-0 truncate">
+          {props.name}
+          <Show when={props.you}>
             <span class="sr-only"> (tú)</span>
           </Show>
         </span>
-        <Show when={entry().city}>
-          {(city) => <span class="shrink-0 truncate text-xs text-muted">{city()}</span>}
-        </Show>
+        <Show when={props.city}>{(city) => <span class="min-w-0 truncate text-xs text-muted">{city()}</span>}</Show>
       </span>
-      <span class="flex items-center gap-0.5 text-xs text-accent">
-        <FlameIcon size={12} />x{entry().bestCombo}
-      </span>
-      <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
-        <PotIcon size={14} class="text-accent" />
-        {entry().eaten}
-      </span>
+      {props.children}
     </li>
   );
 }
 
-function Ranking(props: { day: number; playerId: string; playerName: string }) {
+function RankingRow(props: { entry: LeaderboardEntry }) {
+  return (
+    <Row rank={props.entry.rank} you={props.entry.you} name={props.entry.name} city={props.entry.city}>
+      <span class="flex items-baseline gap-2">
+        <span class="flex items-center gap-0.5 text-xs text-muted">
+          <FlameIcon size={11} />x{props.entry.bestCombo}
+        </span>
+        <span class="font-mono font-semibold tabular-nums">
+          {props.entry.eaten}
+          <span class="text-xs font-normal text-muted">/{POT_SIZE}</span>
+        </span>
+      </span>
+    </Row>
+  );
+}
+
+// The viewer's row when it falls below the top, pinned to the bottom of the dialog while the list scrolls.
+function PinnedBelow(props: { children: JSX.Element }) {
+  return (
+    <div class="sticky -bottom-6 bg-surface pb-6 pt-1">
+      <p class="py-1 text-center text-xs text-muted" aria-hidden="true">
+        ···
+      </p>
+      <ol>{props.children}</ol>
+    </div>
+  );
+}
+
+function DayRanking(props: { today: number; playerId: string; playerName: string }) {
+  const [day, setDay] = createSignal(props.today);
+  const [countdown, setCountdown] = createSignal(msUntilNextDay());
   const ranking = createMemo(() => {
     props.playerName; // refetch after a rename
-    return fetchLeaderboard(props.day, props.playerId);
+    return fetchLeaderboard(day(), props.playerId);
   });
+  const isToday = () => day() === props.today;
+  const percent = createMemo(() => {
+    const standing = ranking().standing;
+    return standing ? betterThan(standing) : null;
+  });
+
+  onSettled(() => {
+    const id = setInterval(() => setCountdown(msUntilNextDay()), 1000);
+    return () => clearInterval(id);
+  });
+
   return (
-    <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar el ranking.</p>}>
-      <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
-        <Show
-          when={ranking().top.length > 0}
-          fallback={<p class="py-6 text-center text-muted">Nadie ha jugado el #{props.day} todavía.</p>}
+    <div class="flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          class="rounded-md p-1.5 text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
+          aria-label="Día anterior"
+          disabled={day() <= 1}
+          onClick={() => setDay(day() - 1)}
         >
-          <ol class="flex flex-col gap-1">
-            <For each={ranking().top} keyed={false}>
-              {(entry) => <RankingRow entry={entry()} />}
-            </For>
-          </ol>
-          <Show when={ranking().you}>
-            {(you) => (
-              <div class="sticky -bottom-6 bg-surface pb-6 pt-1">
-                <p class="py-1 text-center text-xs text-muted" aria-hidden="true">
-                  ···
-                </p>
-                <ol>
-                  <RankingRow entry={you()} />
-                </ol>
-              </div>
+          <ChevronLeftIcon size={18} />
+        </button>
+        <p class="text-center text-sm">
+          <span class="font-mono font-semibold">Reto #{day()}</span>
+          <span class="text-muted">
+            {isToday() ? ' · cierra en ' : ` · ${dayLabel(day())} · final`}
+            <Show when={isToday()}>
+              <span class="font-mono tabular-nums">{formatCountdown(countdown())}</span>
+            </Show>
+          </span>
+        </p>
+        <button
+          type="button"
+          class="rounded-md p-1.5 text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
+          aria-label="Día siguiente"
+          disabled={isToday()}
+          onClick={() => setDay(day() + 1)}
+        >
+          <ChevronRightIcon size={18} />
+        </button>
+      </div>
+      <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar el ranking.</p>}>
+        <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
+          <Show when={ranking().standing}>
+            {(standing) => (
+              <p class="rounded-lg bg-raised px-3 py-2 text-center text-sm">
+                Puesto <b class="font-mono">#{standing().rank}</b> de {standing().total}
+                <Show when={(percent() ?? 0) > 0}>
+                  {' · '}
+                  <b class="text-accent">Mejor que el {percent()}%</b> {isToday() ? 'de hoy' : 'de ese día'}
+                </Show>
+              </p>
             )}
           </Show>
-        </Show>
-      </Loading>
-    </Errored>
+          <Show
+            when={ranking().top.length > 0}
+            fallback={
+              <p class="py-6 text-center text-muted">
+                {isToday() ? `Nadie ha jugado el reto #${day()} todavía.` : `Nadie jugó el reto #${day()}.`}
+              </p>
+            }
+          >
+            <ol class="flex flex-col gap-1">
+              <For each={ranking().top} keyed={false}>
+                {(entry) => <RankingRow entry={entry()} />}
+              </For>
+            </ol>
+            <Show when={ranking().you}>
+              {(you) => (
+                <PinnedBelow>
+                  <RankingRow entry={you()} />
+                </PinnedBelow>
+              )}
+            </Show>
+          </Show>
+        </Loading>
+      </Errored>
+    </div>
+  );
+}
+
+function HallRow(props: { entry: HallEntry }) {
+  return (
+    <Row rank={props.entry.rank} you={props.entry.you} name={props.entry.name} city={props.entry.city}>
+      <span class="flex flex-col items-end leading-tight">
+        <span class="font-mono font-semibold tabular-nums">
+          {props.entry.times}
+          <span class="text-xs font-normal text-muted">{props.entry.times === 1 ? ' vez' : ' veces'}</span>
+        </span>
+        <span class="text-xs text-muted">desde el {dayLabel(props.entry.firstDay)}</span>
+      </span>
+    </Row>
+  );
+}
+
+function HallOfFame(props: { playerId: string }) {
+  const hall = createMemo(() => fetchHall(props.playerId));
+  return (
+    <div class="flex flex-col gap-3">
+      <p class="text-center text-sm text-muted">Quienes se comieron los {POT_SIZE} juanes en un intento.</p>
+      <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar.</p>}>
+        <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
+          <Show
+            when={hall().top.length > 0}
+            fallback={
+              <div class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-6 text-center">
+                <PotIcon size={28} class="text-muted" />
+                <p class="font-semibold">Nadie ha vaciado la olla todavía.</p>
+                <p class="text-sm text-muted">¿Serás el primero?</p>
+              </div>
+            }
+          >
+            <ol class="flex flex-col gap-1">
+              <For each={hall().top} keyed={false}>
+                {(entry) => <HallRow entry={entry()} />}
+              </For>
+            </ol>
+            <Show when={hall().you}>
+              {(you) => (
+                <PinnedBelow>
+                  <HallRow entry={you()} />
+                </PinnedBelow>
+              )}
+            </Show>
+            <Show when={!hall().you && !hall().top.some((entry) => entry.you)}>
+              <p class="text-center text-xs text-muted">Aún no vacías la olla.</p>
+            </Show>
+          </Show>
+        </Loading>
+      </Errored>
+    </div>
   );
 }
 
@@ -94,6 +224,7 @@ export function StatsGrid(props: { history: History; today: number }) {
     { label: 'Récord', value: stats().bestEaten },
   ];
   return (
+    <div class="flex flex-col gap-2">
     <dl class="grid grid-cols-4 divide-x divide-line rounded-xl bg-surface py-3 text-center">
       <For each={items()} keyed={(i) => i.label}>
         {(item) => (
@@ -104,6 +235,14 @@ export function StatsGrid(props: { history: History; today: number }) {
         )}
       </For>
     </dl>
+    <Show when={stats().bestDay}>
+      {(bestDay) => (
+        <p class="text-center text-sm text-muted">
+          Tu récord: <b class="font-mono text-ink">{stats().bestEaten}</b> juanes · reto #{bestDay()} ({dayLabel(bestDay())})
+        </p>
+      )}
+    </Show>
+    </div>
   );
 }
 
@@ -130,21 +269,19 @@ export function Leaderboard(props: {
             onSave={props.onSaveName}
           />
           <Tabs defaultValue="today">
-            <TabsList aria-label="Ranking por día">
-              <TabsTab value="today">Hoy #{props.day}</TabsTab>
-              <Show when={props.day > 1}>
-                <TabsTab value="yesterday">Ayer</TabsTab>
-              </Show>
+            <TabsList aria-label="Rankings">
+              <TabsTab value="today">Hoy</TabsTab>
+              <TabsTab value="hall">Olla vacía</TabsTab>
               <TabsTab value="stats">Tus stats</TabsTab>
             </TabsList>
             <TabsPanel value="today" class="pt-3">
               <Show when={props.open}>
-                <Ranking day={props.day} playerId={props.playerId} playerName={props.playerName} />
+                <DayRanking today={props.day} playerId={props.playerId} playerName={props.playerName} />
               </Show>
             </TabsPanel>
-            <TabsPanel value="yesterday" class="pt-3">
-              <Show when={props.open && props.day > 1}>
-                <Ranking day={props.day - 1} playerId={props.playerId} playerName={props.playerName} />
+            <TabsPanel value="hall" class="pt-3">
+              <Show when={props.open}>
+                <HallOfFame playerId={props.playerId} />
               </Show>
             </TabsPanel>
             <TabsPanel value="stats" class="pt-3">

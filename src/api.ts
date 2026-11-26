@@ -1,5 +1,5 @@
 import type { Action } from './engine/game';
-import type { LeaderboardResponse, SubmitResponse } from './leaderboard-types';
+import type { HallResponse, LeaderboardResponse, SubmitResponse } from './leaderboard-types';
 
 /** The server refused the ranking name: another active player holds it, or it isn't allowed. */
 export class NameError extends Error {
@@ -26,6 +26,12 @@ async function apiErrorFrom(response: Response): Promise<Error> {
 export async function fetchLeaderboard(day: number, playerId: string): Promise<LeaderboardResponse> {
   const response = await fetch(`/api/leaderboard/${day}?me=${encodeURIComponent(playerId)}`);
   if (!response.ok) throw new Error(`leaderboard ${response.status}`);
+  return response.json();
+}
+
+export async function fetchHall(playerId: string): Promise<HallResponse> {
+  const response = await fetch(`/api/hall?me=${encodeURIComponent(playerId)}`);
+  if (!response.ok) throw new Error(`hall ${response.status}`);
   return response.json();
 }
 

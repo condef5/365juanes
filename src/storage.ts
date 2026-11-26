@@ -83,6 +83,8 @@ export type Stats = {
   played: number;
   completed: number;
   bestEaten: number;
+  /** Challenge where the record was set, the earliest one on a tie; null before any finished day. */
+  bestDay: number | null;
   currentStreak: number;
   maxStreak: number;
 };
@@ -100,10 +102,13 @@ export function statsFrom(history: History, today: number): Stats {
   const last = days.at(-1);
   const currentStreak = last === today || last === today - 1 ? run : 0;
   const results = Object.values(history);
+  const bestEaten = Math.max(0, ...results.map((r) => r.eaten));
+  const bestDay = days.find((day) => history[day]!.eaten === bestEaten && bestEaten > 0) ?? null;
   return {
     played: results.length,
     completed: results.filter((r) => r.status === 'complete').length,
-    bestEaten: Math.max(0, ...results.map((r) => r.eaten)),
+    bestEaten,
+    bestDay,
     currentStreak,
     maxStreak,
   };

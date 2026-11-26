@@ -2,7 +2,7 @@ import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/worker
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
-import type { LeaderboardEntry, LeaderboardResponse, SubmitResponse } from '../src/leaderboard-types';
+import type { HallEntry, HallResponse, LeaderboardEntry, LeaderboardResponse, Standing, SubmitResponse } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey } from '../src/names';
 
 // DEV comes from .dev.vars, which only `wrangler dev` reads, so production never has it.
@@ -28,6 +28,23 @@ const TOP = `${BEST_PER_PLAYER},
          l.player_id = ?2 AS you
   FROM listed l JOIN players p ON p.player_id = l.player_id
   WHERE l.position <= ${TOP_SIZE} OR l.player_id = ?2
+  ORDER BY l.position`;
+
+const VIEWER_STANDING = `${BEST_PER_PLAYER}
+  SELECT rank, (SELECT COUNT(*) FROM best) AS total, (SELECT COUNT(*) FROM best worse WHERE worse.rank > me.rank) AS below
+  FROM best me WHERE player_id = ?2`;
+
+// Everyone who emptied the olla, most times first, ties going to whoever did it first; plus the viewer's row.
+const HALL = `
+  WITH emptied AS (
+    SELECT player_id, COUNT(DISTINCT day) AS times, MIN(day) AS first_day, MIN(created_at) AS first_at,
+           MAX(city) AS city
+    FROM attempts WHERE status = 'complete' GROUP BY player_id
+  ),
+  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY times DESC, first_at) AS position FROM emptied)
+  SELECT l.position AS rank, p.name, l.city, l.times, l.first_day AS firstDay, l.position, l.player_id = ?1 AS you
+  FROM listed l JOIN players p ON p.player_id = l.player_id
+  WHERE l.position <= ${TOP_SIZE} OR l.player_id = ?1
   ORDER BY l.position`;
 
 // Highest attempt number already saved, so attempts must arrive in order: 1, then 2, then 3.
@@ -86,14 +103,29 @@ const json = (data: unknown, status = 200) => Response.json(data, { status });
 async function leaderboard(env: Env, request: Request, day: number) {
   if (!Number.isInteger(day)) return json({ error: 'invalid day' }, 400);
   const me = new URL(request.url).searchParams.get('me') ?? '';
-  const { results } = await env.DB.prepare(TOP)
-    .bind(day, me)
-    .all<Omit<LeaderboardEntry, 'you'> & { you: number; position: number }>();
-  const entries = results.map(({ position, ...row }) => ({ position, entry: { ...row, you: row.you === 1 } }));
-  return json({
+  const [rows, standing] = await env.DB.batch([
+    env.DB.prepare(TOP).bind(day, me),
+    env.DB.prepare(VIEWER_STANDING).bind(day, me),
+  ]);
+  const { top, you } = splitTop((rows!.results ?? []) as (Omit<LeaderboardEntry, 'you'> & Listed)[]);
+  return json({ top, you, standing: (standing!.results?.[0] as Standing | undefined) ?? null } satisfies LeaderboardResponse);
+}
+
+type Listed = { you: number; position: number };
+
+// Rows come back as the top plus, maybe, the viewer below it; SQLite booleans arrive as 0/1.
+function splitTop<T extends Listed>(rows: T[]) {
+  const entries = rows.map(({ position, ...row }) => ({ position, entry: { ...row, you: row.you === 1 } }));
+  return {
     top: entries.filter((e) => e.position <= TOP_SIZE).map((e) => e.entry),
     you: entries.find((e) => e.position > TOP_SIZE)?.entry ?? null,
-  } satisfies LeaderboardResponse);
+  };
+}
+
+async function hall(env: Env, request: Request) {
+  const me = new URL(request.url).searchParams.get('me') ?? '';
+  const { results } = await env.DB.prepare(HALL).bind(me).all<Omit<HallEntry, 'you'> & Listed>();
+  return json(splitTop(results) satisfies HallResponse);
 }
 
 type Claim = 'ok' | 'taken' | 'blocked';
@@ -190,12 +222,12 @@ const FAKE_NAMES = ['Lucía', 'Mateo', 'Valeria', 'Diego', 'Camila', 'Renzo', 'X
 const FAKE_CITIES = ['Lima', 'Tingo María', 'Huánuco', 'Iquitos', 'Pucallpa', 'Tarapoto', null];
 
 // Dev panel: a made-up player with one attempt today, written straight to the table (no replay).
-async function addFakePlayer(env: Env) {
+async function addFakePlayer(env: Env, emptied: boolean) {
   const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
   const suffix = crypto.getRandomValues(new Uint16Array(1))[0]! % 1000;
   const name = `${pick(FAKE_NAMES)} ${suffix}`;
   const playerId = `dev-${crypto.randomUUID()}`;
-  const eaten = 10 + Math.floor(Math.random() * 190);
+  const eaten = emptied ? POT_SIZE : 10 + Math.floor(Math.random() * 190);
   const now = Date.now();
   await env.DB.batch([
     env.DB.prepare('INSERT INTO players (player_id, name, name_key, last_seen) VALUES (?, ?, ?, ?)').bind(
@@ -204,7 +236,7 @@ async function addFakePlayer(env: Env) {
       nameKey(name),
       now,
     ),
-    env.DB.prepare(INSERT_ATTEMPT).bind(playerId, dayNumber(), 1, eaten, Math.floor(Math.random() * 7), 'blocked', pick(FAKE_CITIES), now),
+    env.DB.prepare(INSERT_ATTEMPT).bind(playerId, dayNumber(), 1, eaten, Math.floor(Math.random() * 7), emptied ? 'complete' : 'blocked', pick(FAKE_CITIES), now),
   ]);
   return json({ name, eaten });
 }
@@ -215,9 +247,12 @@ export default {
     const { pathname } = new URL(request.url);
     const board = pathname.match(/^\/api\/leaderboard\/(-?\d+)$/);
     if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
+    if (pathname === '/api/hall' && request.method === 'GET') return hall(env, request);
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
     if (pathname === '/api/name' && request.method === 'POST') return saveName(env, request);
-    if (env.DEV === '1' && pathname === '/api/dev/fake-player' && request.method === 'POST') return addFakePlayer(env);
+    if (env.DEV === '1' && pathname === '/api/dev/fake-player' && request.method === 'POST') {
+      return addFakePlayer(env, new URL(request.url).searchParams.get('emptied') === '1');
+    }
     return json({ error: 'not found' }, 404);
   },
 };

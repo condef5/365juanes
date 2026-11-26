@@ -14,14 +14,9 @@ import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
+import { formatCountdown } from './format';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
-
-function formatCountdown(ms: number) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
-}
 
 function attemptsLeftText(left: number) {
   return left === 1
@@ -54,6 +49,15 @@ export function Results(props: {
   const isNewBest = createMemo(
     () => props.summary.finished.length > 1 && !props.summary.dayOver && props.summary.best === latest(),
   );
+  // Record from earlier days only, so a first-ever game doesn't count as beating one.
+  const previousRecord = createMemo(() => {
+    const earlier = Object.entries(props.history).filter(([day]) => Number(day) !== props.day);
+    return earlier.length > 0 ? Math.max(...earlier.map(([, result]) => result.eaten)) : null;
+  });
+  const isNewRecord = createMemo(() => {
+    const record = previousRecord();
+    return record !== null && heroEaten() > record;
+  });
   const attemptTiles = createMemo(() =>
     Array.from({ length: ATTEMPTS_PER_DAY }, (_, i) => {
       const state = props.summary.finished[i];
@@ -94,9 +98,18 @@ export function Results(props: {
           </header>
 
           <section class="flex flex-col items-center gap-3 rounded-2xl bg-surface px-5 py-5">
-            <Show when={isNewBest()}>
+            <Show
+              when={isNewRecord()}
+              fallback={
+                <Show when={isNewBest()}>
+                  <span class="rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-accent-ink">
+                    ¡Tu mejor intento!
+                  </span>
+                </Show>
+              }
+            >
               <span class="rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-accent-ink">
-                ¡Tu mejor intento!
+                ¡Nuevo récord! Antes: {previousRecord()}
               </span>
             </Show>
             <div class="flex items-baseline gap-1.5">
@@ -104,6 +117,11 @@ export function Results(props: {
               <span class="font-mono text-lg text-muted">/{POT_SIZE}</span>
             </div>
             <span class="text-sm text-muted">juanes comidos</span>
+            <Show when={hero().status === 'complete'}>
+              <span class="text-center text-sm font-semibold text-accent">
+                Entraste al salón de la fama: mira la pestaña “Olla vacía” del ranking.
+              </span>
+            </Show>
             <div class="h-2 w-full overflow-hidden rounded-full bg-raised">
               <div class="h-full rounded-full bg-accent" style={{ width: `${(heroEaten() / POT_SIZE) * 100}%` }} />
             </div>

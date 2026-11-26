@@ -23,8 +23,9 @@ export function DevPanel(props: { game: DailyGame }) {
   const [open, setOpen] = createSignal(false);
   const [status, setStatus] = createSignal('');
 
-  async function addFakePlayer() {
-    const response = await fetch('/api/dev/fake-player', { method: 'POST' }).catch(() => null);
+  async function addFakePlayer(emptied: boolean) {
+    const url = emptied ? '/api/dev/fake-player?emptied=1' : '/api/dev/fake-player';
+    const response = await fetch(url, { method: 'POST' }).catch(() => null);
     if (!response?.ok) return setStatus('No se pudo: ¿corre `bun run dev:server` con .dev.vars?');
     const { name, eaten } = (await response.json()) as { name: string; eaten: number };
     setStatus(`Agregado ${name} con ${eaten} juanes. Abre el ranking para verlo.`);
@@ -59,7 +60,16 @@ export function DevPanel(props: { game: DailyGame }) {
               detail="Este intento ya no podrá entrar al ranking"
               onClick={() => props.game.devGrant('chili')}
             />
-            <DevAction label="Agregar persona al ranking" detail="Alguien inventado con un intento de hoy" onClick={addFakePlayer} />
+            <DevAction
+              label="Agregar persona al ranking"
+              detail="Alguien inventado con un intento de hoy"
+              onClick={() => addFakePlayer(false)}
+            />
+            <DevAction
+              label="Agregar persona que vació la olla"
+              detail="Aparece en Hoy con 365 y en la pestaña Olla vacía"
+              onClick={() => addFakePlayer(true)}
+            />
             <DevAction
               label="Reiniciar datos"
               detail="Borra intentos, historial, nombre e id de este navegador"
