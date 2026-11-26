@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { BOARD_SIZE, canPlace, chiliArea, FIGURES, placementCells } from '../engine/game';
 import { click } from '../sound';
+import { cellAtBoardLocal } from './board-hit';
 import type { DailyGame } from './daily-game';
 import { spriteStyle } from './sprite';
 
@@ -49,6 +50,25 @@ export function Board(props: { game: DailyGame }) {
     if (withSound) click('hover');
   }
 
+  let boardEl: HTMLDivElement | undefined;
+
+  function cellFromCoords(clientX: number, clientY: number): number | null {
+    if (!boardEl) return null;
+    const rect = boardEl.getBoundingClientRect();
+    const style = getComputedStyle(boardEl);
+    const gap = parseFloat(style.rowGap || style.gap) || 0;
+    const padLeft = parseFloat(style.paddingLeft) || 0;
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const padRight = parseFloat(style.paddingRight) || 0;
+    const inner = rect.width - padLeft - padRight;
+    const cell = (inner - gap * (BOARD_SIZE - 1)) / BOARD_SIZE;
+    return cellAtBoardLocal(clientX - rect.left - padLeft, clientY - rect.top - padTop, {
+      cell,
+      gap,
+      size: BOARD_SIZE,
+    });
+  }
+
   let touch: { pointer: number; cell: number } | null = null;
 
   const cellFrom = (element: Element | null) => {
@@ -75,10 +95,21 @@ export function Board(props: { game: DailyGame }) {
 
   function drag(event: PointerEvent) {
     if (!touch || event.pointerId !== touch.pointer) return;
-    const cell = cellFrom(document.elementFromPoint(event.clientX, event.clientY));
+    const cell = cellFrom(document.elementFromPoint(event.clientX, event.clientY)) ?? cellFromCoords(event.clientX, event.clientY);
     if (cell === null || cell === touch.cell) return;
     touch.cell = cell;
     hover(cell, true);
+  }
+
+  function movePointer(event: PointerEvent) {
+    if (event.pointerType === 'touch') {
+      drag(event);
+      return;
+    }
+    const cell = cellFromCoords(event.clientX, event.clientY);
+    // In the gap, keep the current origin so the preview does not jump mid-way.
+    if (cell === null) return;
+    hover(cell);
   }
 
   function release(event: PointerEvent) {
@@ -113,10 +144,11 @@ export function Board(props: { game: DailyGame }) {
 
   return (
     <div
+      ref={(el) => { boardEl = el; }}
       class="board"
       data-shake={floatAt()?.chili || (floatAt()?.combo ?? 0) >= 3 ? 'true' : 'false'}
       data-chili={game.chiliArmed() ? '' : undefined}
-      onPointerMove={drag}
+      onPointerMove={movePointer}
       onPointerUp={release}
       onPointerLeave={endTouch}
       onPointerCancel={endTouch}
@@ -151,7 +183,6 @@ export function Board(props: { game: DailyGame }) {
               data-clearing={game.clearing()?.cleared.includes(index) ? '' : undefined}
               aria-label={cellLabel(index, figure())}
               disabled={game.state().status !== 'playing'}
-              onPointerEnter={(event) => event.pointerType !== 'touch' && hover(index)}
               onPointerDown={(event) => press(event, index)}
               onFocus={(event) => event.currentTarget.matches(':focus-visible') && hover(index)}
               onKeyDown={(event) => {

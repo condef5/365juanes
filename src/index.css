@@ -125,9 +125,9 @@ body {
   padding: 0;
   cursor: pointer;
   position: relative;
-  transition:
-    background-color 150ms ease-out,
-    box-shadow 150ms ease-out;
+  /* Preview outlines must not transition: moving one cell would leave the old
+     outline fading and three cells look selected at once. */
+  transition: background-color 150ms ease-out;
 }
 
 .cell:hover {
@@ -159,6 +159,7 @@ body {
 .cell > .ghost {
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 
 .cell > .ghost {
