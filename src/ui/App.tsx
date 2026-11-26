@@ -1,6 +1,6 @@
 import { Toast, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, onSettled, Show } from 'solid-js';
-import { submitScore } from '../api';
+import { renamePlayer, submitScore } from '../api';
 import { dayNumber } from '../engine/day';
 import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
@@ -55,6 +55,14 @@ export function App() {
     }
     setPlayerName(name);
     storage.setPlayerName(name);
+  }
+
+  // Renames past rows on the server too, then sends any finished attempt that was waiting for a name.
+  async function saveName(name: string) {
+    if (playerName() && name !== playerName()) await renamePlayer(playerId, name);
+    setPlayerName(name);
+    storage.setPlayerName(name);
+    await submitPending(name);
   }
 
   function endAttempt() {
@@ -189,6 +197,8 @@ export function App() {
         onOpenChange={setRankingOpen}
         day={day}
         playerId={playerId}
+        playerName={playerName()}
+        onSaveName={saveName}
         history={history()}
       />
       <Show when={game.finished()}>
@@ -200,7 +210,7 @@ export function App() {
           result={history()[day]}
           history={history()}
           playerName={playerName()}
-          onSubmit={submitPending}
+          onSaveName={saveName}
           onRetry={retry}
           onShare={share}
           onShowRanking={() => {

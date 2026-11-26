@@ -7,8 +7,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@ui-sdk/solid/dialog';
-import { Field, FieldDescription, FieldLabel } from '@ui-sdk/solid/field';
-import { Input } from '@ui-sdk/solid/input';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { ATTEMPTS_PER_DAY, type summarize } from '../engine/attempts';
 import { msUntilNextDay } from '../engine/day';
@@ -17,6 +15,7 @@ import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
 import { StatsGrid } from './Leaderboard';
+import { NameForm } from './NameForm';
 
 function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -42,14 +41,12 @@ export function Results(props: {
   result: DayResult | undefined;
   history: History;
   playerName: string;
-  onSubmit: (name: string) => Promise<void>;
+  onSaveName: (name: string) => Promise<void>;
   onRetry: () => void;
   onShare: () => void;
   onShowRanking: () => void;
 }) {
   const [countdown, setCountdown] = createSignal(msUntilNextDay());
-  const [draftName, setDraftName] = createSignal(() => props.playerName);
-  const [submitError, setSubmitError] = createSignal(false);
 
   const latest = createMemo(() => props.summary.finished.at(-1) ?? props.summary.current);
   const hero = createMemo(() => (props.summary.dayOver ? (props.summary.best ?? latest()) : latest()));
@@ -72,12 +69,6 @@ export function Results(props: {
     }, 1000);
     return () => clearInterval(id);
   });
-
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
-    setSubmitError(false);
-    await props.onSubmit(draftName().trim()).catch(() => setSubmitError(true));
-  }
 
   return (
     <Dialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
@@ -127,6 +118,13 @@ export function Results(props: {
                     Tu mejor de hoy:{' '}
                     <b class="font-mono text-ink">{props.summary.best ? eaten(props.summary.best) : 0}</b> juanes
                   </p>
+                </Show>
+                <Show when={!props.playerName}>
+                  <NameForm
+                    name=""
+                    hint="Ponte un nombre para entrar al ranking de hoy."
+                    onSave={props.onSaveName}
+                  />
                 </Show>
                 <div class="flex flex-col gap-2">
                   <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onRetry()}>
@@ -183,31 +181,11 @@ export function Results(props: {
                   </div>
                 }
               >
-                <form class="flex flex-col gap-2" onSubmit={submit}>
-                  <Field>
-                    <FieldLabel class="sr-only">Tu nombre en el ranking</FieldLabel>
-                    <div class="flex gap-2">
-                      <Input
-                        class="h-11 flex-1"
-                        placeholder="Tu nombre"
-                        value={draftName()}
-                        onValueChange={(value) => setDraftName(value)}
-                        minlength={2}
-                        maxlength={16}
-                        required
-                        autocomplete="nickname"
-                      />
-                      <Button type="submit" class="push px-4 py-2 text-sm" ref={clicky()}>
-                        Publicar
-                      </Button>
-                    </div>
-                    <FieldDescription class={submitError() ? 'text-danger' : 'text-muted'}>
-                      {submitError()
-                        ? 'No se pudo publicar. Revisa tu conexión e inténtalo otra vez.'
-                        : 'Cuenta tu mejor intento del día.'}
-                    </FieldDescription>
-                  </Field>
-                </form>
+                <NameForm
+                  name={props.playerName}
+                  hint="Cuenta tu mejor intento del día."
+                  onSave={props.onSaveName}
+                />
               </Show>
             </section>
 

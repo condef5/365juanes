@@ -6,87 +6,62 @@ import {
   DialogTitle,
 } from '@ui-sdk/solid/dialog';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
-import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
+import { createMemo, Errored, For, Loading, Show } from 'solid-js';
 import { fetchLeaderboard } from '../api';
 import { clicky } from '../sound';
 import { CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
 import { type History, resetAll, statsFrom } from '../storage';
+import { NameForm } from './NameForm';
 
-function Ranking(props: { day: number; playerId: string }) {
-  const [near, setNear] = createSignal(false);
-  const all = createMemo(() => fetchLeaderboard(props.day));
-  const ranking = createMemo(() => (near() ? fetchLeaderboard(props.day, true) : all()));
+function Ranking(props: { day: number; playerId: string; playerName: string }) {
+  const entries = createMemo(() => {
+    props.playerName; // refetch after a rename
+    return fetchLeaderboard(props.day, props.playerId);
+  });
   return (
     <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar el ranking.</p>}>
       <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
-        <div class="flex flex-col gap-2">
-          <Show when={all().city}>
-            {(city) => (
-              <div class="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1 text-sm" role="group" aria-label="Filtrar ranking">
-                <For each={[false, true]}>
-                  {(onlyCity) => (
-                    <button
-                      type="button"
-                      class={[
-                        'truncate rounded-md px-2 py-1.5 font-medium',
-                        near() === onlyCity ? 'bg-raised text-ink' : 'text-muted',
-                      ]}
-                      aria-pressed={near() === onlyCity ? 'true' : 'false'}
-                      onClick={() => setNear(onlyCity)}
-                    >
-                      {onlyCity ? city() : 'Todos'}
-                    </button>
-                  )}
-                </For>
-              </div>
-            )}
-          </Show>
-          <Show
-            when={ranking().entries.length > 0}
-            fallback={
-              <p class="py-6 text-center text-muted">
-                {near() ? `Nadie de ${ranking().city ?? 'tu ciudad'} ha jugado el #${props.day} todavía.` : `Nadie ha jugado el #${props.day} todavía.`}
-              </p>
-            }
-          >
-            <ol class="flex flex-col gap-1">
-              <For each={ranking().entries} keyed={(e) => e.playerId}>
-                {(entry) => (
-                  <li
-                    class={[
-                      'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
-                      entry().playerId === props.playerId ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
-                    ]}
-                  >
-                    <Show when={entry().rank <= 3} fallback={<span class="text-center text-muted">{entry().rank}</span>}>
-                      <span class="medal" data-rank={entry().rank}>
-                        {entry().rank}
-                      </span>
-                    </Show>
-                    <span class="flex min-w-0 flex-col">
-                      <span class="truncate">
-                        {entry().name}
-                        {entry().playerId === props.playerId ? ' (tú)' : ''}
-                      </span>
-                      <Show when={entry().city}>
-                        {(city) => <span class="truncate text-xs leading-tight text-muted">{city()}</span>}
+        <Show
+          when={entries().length > 0}
+          fallback={<p class="py-6 text-center text-muted">Nadie ha jugado el #{props.day} todavía.</p>}
+        >
+          <ol class="flex flex-col gap-1">
+            <For each={entries()} keyed={false}>
+              {(entry) => (
+                <li
+                  class={[
+                    'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
+                    entry().you ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
+                  ]}
+                >
+                  <Show when={entry().rank <= 3} fallback={<span class="text-center text-muted">{entry().rank}</span>}>
+                    <span class="medal" data-rank={entry().rank}>
+                      {entry().rank}
+                    </span>
+                  </Show>
+                  <span class="flex min-w-0 items-baseline gap-1.5">
+                    <span class="truncate">
+                      {entry().name}
+                      <Show when={entry().you}>
+                        <span class="sr-only"> (tú)</span>
                       </Show>
                     </span>
-                    <span class="flex items-center gap-2 text-xs">
-                      <span class="flex items-center gap-0.5 text-accent">
-                        <FlameIcon size={12} />x{entry().bestCombo}
-                      </span>
-                    </span>
-                    <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
-                      <PotIcon size={14} class="text-accent" />
-                      {entry().eaten}
-                    </span>
-                  </li>
-                )}
-              </For>
-            </ol>
-          </Show>
-        </div>
+                    <Show when={entry().city}>
+                      {(city) => <span class="shrink-0 truncate text-xs text-muted">{city()}</span>}
+                    </Show>
+                  </span>
+                  <span class="flex items-center gap-0.5 text-xs text-accent">
+                    <FlameIcon size={12} />x{entry().bestCombo}
+                  </span>
+                  <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
+                    <PotIcon size={14} class="text-accent" />
+                    {entry().eaten}
+                  </span>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
       </Loading>
     </Errored>
   );
@@ -119,6 +94,8 @@ export function Leaderboard(props: {
   onOpenChange: (open: boolean) => void;
   day: number;
   playerId: string;
+  playerName: string;
+  onSaveName: (name: string) => Promise<void>;
   history: History;
 }) {
   return (
@@ -129,6 +106,11 @@ export function Leaderboard(props: {
           <DialogTitle class="flex items-center gap-2 text-lg font-bold">
             <TrophyIcon class="text-accent" /> Ranking
           </DialogTitle>
+          <NameForm
+            name={props.playerName}
+            hint="Tus intentos terminados entran al ranking con este nombre."
+            onSave={props.onSaveName}
+          />
           <Tabs defaultValue="today">
             <TabsList aria-label="Ranking por día">
               <TabsTab value="today">Hoy #{props.day}</TabsTab>
@@ -139,12 +121,12 @@ export function Leaderboard(props: {
             </TabsList>
             <TabsPanel value="today" class="pt-3">
               <Show when={props.open}>
-                <Ranking day={props.day} playerId={props.playerId} />
+                <Ranking day={props.day} playerId={props.playerId} playerName={props.playerName} />
               </Show>
             </TabsPanel>
             <TabsPanel value="yesterday" class="pt-3">
               <Show when={props.open && props.day > 1}>
-                <Ranking day={props.day - 1} playerId={props.playerId} />
+                <Ranking day={props.day - 1} playerId={props.playerId} playerName={props.playerName} />
               </Show>
             </TabsPanel>
             <TabsPanel value="stats" class="pt-3">

@@ -2,7 +2,7 @@ import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/worker
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
-import type { LeaderboardEntry, LeaderboardResponse, SubmitResponse } from '../src/leaderboard-types';
+import type { LeaderboardEntry, SubmitResponse } from '../src/leaderboard-types';
 
 type Env = { DB: D1Database };
 
@@ -11,14 +11,14 @@ const BEST_PER_PLAYER = `
     SELECT player_id, name, eaten, best_combo, status, created_at, city,
            ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY eaten DESC, best_combo DESC, created_at) AS pick,
            COUNT(*) OVER (PARTITION BY player_id) AS attempts
-    FROM attempts WHERE day = ?1 AND (?3 IS NULL OR city = ?3)
+    FROM attempts WHERE day = ?1
   ),
   best AS (
     SELECT *, RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank FROM ranked WHERE pick = 1
   )`;
 
 const TOP = `${BEST_PER_PLAYER}
-  SELECT player_id AS playerId, name, eaten, best_combo AS bestCombo, status, attempts, rank, city
+  SELECT name, city, eaten, best_combo AS bestCombo, status, attempts, rank, player_id = ?2 AS you
   FROM best ORDER BY rank, created_at LIMIT 50`;
 
 const STANDING = `${BEST_PER_PLAYER}
@@ -37,6 +37,14 @@ type Submission = { playerId: string; name: string; day: number; attempt: number
 const isCell = (cell: unknown): cell is number =>
   typeof cell === 'number' && Number.isInteger(cell) && cell >= 0 && cell < CELL_COUNT;
 
+const cleanName = (name: unknown) => {
+  if (typeof name !== 'string') return null;
+  const clean = name.trim().slice(0, 16);
+  return clean.length >= 2 ? clean : null;
+};
+
+const isPlayerId = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{8,64}$/.test(id);
+
 function parseAction(raw: unknown): Action | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const { type, cell, orientation, item } = raw as Record<string, unknown>;
@@ -51,10 +59,8 @@ function parseAction(raw: unknown): Action | null {
 function parseSubmission(body: unknown): Submission | null {
   if (typeof body !== 'object' || body === null) return null;
   const { playerId, name, day, attempt, actions } = body as Record<string, unknown>;
-  if (typeof playerId !== 'string' || !/^[\w-]{8,64}$/.test(playerId)) return null;
-  if (typeof name !== 'string') return null;
-  const cleanName = name.trim().slice(0, 16);
-  if (cleanName.length < 2) return null;
+  const clean = cleanName(name);
+  if (!isPlayerId(playerId) || !clean) return null;
   if (typeof day !== 'number' || !Array.isArray(actions) || actions.length > MAX_PIECES * 2) return null;
   if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > ATTEMPTS_PER_DAY) {
     return null;
@@ -65,18 +71,26 @@ function parseSubmission(body: unknown): Submission | null {
     if (!action) return null;
     parsed.push(action);
   }
-  return { playerId, name: cleanName, day, attempt, actions: parsed };
+  return { playerId, name: clean, day, attempt, actions: parsed };
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 
 async function leaderboard(env: Env, request: Request, day: number) {
   if (!Number.isInteger(day)) return json({ error: 'invalid day' }, 400);
-  const city = cityOf(request);
-  const near = new URL(request.url).searchParams.get('near') === '1';
-  if (near && !city) return json({ city, entries: [] } satisfies LeaderboardResponse);
-  const { results } = await env.DB.prepare(TOP).bind(day, null, near ? city : null).all<LeaderboardEntry>();
-  return json({ city, entries: results } satisfies LeaderboardResponse);
+  const me = new URL(request.url).searchParams.get('me') ?? '';
+  const { results } = await env.DB.prepare(TOP).bind(day, me).all<Omit<LeaderboardEntry, 'you'> & { you: number }>();
+  return json(results.map((row): LeaderboardEntry => ({ ...row, you: row.you === 1 })));
+}
+
+// Renames every attempt of the player, so the ranking shows the new name on past days too.
+async function rename(env: Env, request: Request) {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const name = cleanName(body?.name);
+  const playerId = body?.playerId;
+  if (!isPlayerId(playerId) || !name) return json({ error: 'invalid name' }, 400);
+  await env.DB.prepare('UPDATE attempts SET name = ? WHERE player_id = ?').bind(name, playerId).run();
+  return json({ name });
 }
 
 async function submitScore(env: Env, request: Request) {
@@ -104,9 +118,7 @@ async function submitScore(env: Env, request: Request) {
       cityOf(request),
     )
     .run();
-  const standing = await env.DB.prepare(STANDING)
-    .bind(submission.day, submission.playerId, null)
-    .first<SubmitResponse>();
+  const standing = await env.DB.prepare(STANDING).bind(submission.day, submission.playerId).first<SubmitResponse>();
   return json(standing);
 }
 
@@ -117,6 +129,7 @@ export default {
     const board = pathname.match(/^\/api\/leaderboard\/(-?\d+)$/);
     if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
+    if (pathname === '/api/name' && request.method === 'POST') return rename(env, request);
     return json({ error: 'not found' }, 404);
   },
 };

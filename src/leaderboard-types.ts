@@ -1,17 +1,15 @@
 import type { Status } from './engine/game';
 
+// Player ids stay private: the server only flags the viewer's own row with `you`.
 export type LeaderboardEntry = {
-  playerId: string;
   name: string;
+  city: string | null;
   eaten: number;
   bestCombo: number;
   attempts: number;
   status: Exclude<Status, 'playing'>;
   rank: number;
-  city: string | null;
+  you: boolean;
 };
-
-// `city` is the viewer's approximate city; with `?near=1` the entries are only players from it.
-export type LeaderboardResponse = { city: string | null; entries: LeaderboardEntry[] };
 
 export type SubmitResponse = { eaten: number; attempts: number; rank: number; total: number };

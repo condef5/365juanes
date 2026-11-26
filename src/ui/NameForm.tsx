@@ -1,0 +1,67 @@
+import { Button } from '@ui-sdk/solid/button';
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/solid/field';
+import { Input } from '@ui-sdk/solid/input';
+import { createSignal, Show } from 'solid-js';
+import { clicky } from '../sound';
+
+// Sets or changes the name shown in the ranking. With a name saved it collapses to "Juegas como X · Cambiar".
+export function NameForm(props: { name: string; hint: string; onSave: (name: string) => Promise<void> }) {
+  const [editing, setEditing] = createSignal(false);
+  const [draft, setDraft] = createSignal(() => props.name);
+  const [error, setError] = createSignal(false);
+  const [saving, setSaving] = createSignal(false);
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    setError(false);
+    setSaving(true);
+    try {
+      await props.onSave(draft().trim());
+      setEditing(false);
+    } catch {
+      setError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Show
+      when={!props.name || editing()}
+      fallback={
+        <div class="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-2.5 text-sm">
+          <span class="min-w-0 truncate text-muted">
+            Juegas como <b class="text-ink">{props.name}</b>
+          </span>
+          <button type="button" class="shrink-0 font-semibold text-accent" onClick={() => setEditing(true)}>
+            Cambiar
+          </button>
+        </div>
+      }
+    >
+      <form class="flex flex-col gap-2" onSubmit={submit}>
+        <Field>
+          <FieldLabel class="sr-only">Tu nombre en el ranking</FieldLabel>
+          <div class="flex gap-2">
+            <Input
+              class="h-11 flex-1"
+              placeholder="Tu nombre"
+              value={draft()}
+              onValueChange={(value) => setDraft(value)}
+              minlength={2}
+              maxlength={16}
+              required
+              autocomplete="nickname"
+            />
+            <Button type="submit" class="push px-4 py-2 text-sm" disabled={saving()} ref={clicky()}>
+              Guardar
+            </Button>
+          </div>
+          <FieldDescription class={error() ? 'text-danger' : 'text-muted'}>
+            {error() ? 'No se pudo guardar. Revisa tu conexión e inténtalo otra vez.' : props.hint}
+          </FieldDescription>
+        </Field>
+      </form>
+    </Show>
+  );
+}

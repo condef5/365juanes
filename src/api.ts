@@ -1,8 +1,8 @@
 import type { Action } from './engine/game';
-import type { LeaderboardResponse, SubmitResponse } from './leaderboard-types';
+import type { LeaderboardEntry, SubmitResponse } from './leaderboard-types';
 
-export async function fetchLeaderboard(day: number, near = false): Promise<LeaderboardResponse> {
-  const response = await fetch(`/api/leaderboard/${day}${near ? '?near=1' : ''}`);
+export async function fetchLeaderboard(day: number, playerId: string): Promise<LeaderboardEntry[]> {
+  const response = await fetch(`/api/leaderboard/${day}?me=${encodeURIComponent(playerId)}`);
   if (!response.ok) throw new Error(`leaderboard ${response.status}`);
   return response.json();
 }
@@ -21,4 +21,13 @@ export async function submitScore(input: {
   });
   if (!response.ok) throw new Error(`submit ${response.status}`);
   return response.json();
+}
+
+export async function renamePlayer(playerId: string, name: string): Promise<void> {
+  const response = await fetch('/api/name', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playerId, name }),
+  });
+  if (!response.ok) throw new Error(`rename ${response.status}`);
 }
