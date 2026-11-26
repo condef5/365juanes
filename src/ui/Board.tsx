@@ -89,7 +89,10 @@ export function Board(props: { game: DailyGame }) {
       return;
     }
     const cell = cellFrom(event.target as Element);
-    if (cell !== null) game.tapCell(cell);
+    if (cell === null) return;
+    // The cell just got filled; hide the preview until the pointer moves to another cell.
+    setHovered(null);
+    game.tapCell(cell);
   }
 
   function onKeyDown(event: KeyboardEvent, cell: number) {
@@ -150,11 +153,12 @@ export function Board(props: { game: DailyGame }) {
               disabled={game.state().status !== 'playing'}
               onPointerEnter={(event) => event.pointerType !== 'touch' && hover(index)}
               onPointerDown={(event) => press(event, index)}
-              onFocus={() => hover(index)}
+              onFocus={(event) => event.currentTarget.matches(':focus-visible') && hover(index)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
                   if (!event.repeat) click('place', 'press');
+                  setHovered(null);
                   game.tapCell(index);
                 } else {
                   onKeyDown(event, index);
