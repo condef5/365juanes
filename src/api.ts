@@ -1,8 +1,8 @@
 import type { Action } from './engine/game';
-import type { LeaderboardEntry, SubmitResponse } from './leaderboard-types';
+import type { LeaderboardResponse, SubmitResponse } from './leaderboard-types';
 
-export async function fetchLeaderboard(day: number): Promise<LeaderboardEntry[]> {
-  const response = await fetch(`/api/leaderboard/${day}`);
+export async function fetchLeaderboard(day: number, near = false): Promise<LeaderboardResponse> {
+  const response = await fetch(`/api/leaderboard/${day}${near ? '?near=1' : ''}`);
   if (!response.ok) throw new Error(`leaderboard ${response.status}`);
   return response.json();
 }

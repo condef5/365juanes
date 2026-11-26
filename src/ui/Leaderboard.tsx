@@ -6,53 +6,87 @@ import {
   DialogTitle,
 } from '@ui-sdk/solid/dialog';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
-import { createMemo, Errored, For, Loading, Show } from 'solid-js';
+import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { fetchLeaderboard } from '../api';
 import { clicky } from '../sound';
 import { CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
 import { type History, resetAll, statsFrom } from '../storage';
 
 function Ranking(props: { day: number; playerId: string }) {
-  const entries = createMemo(() => fetchLeaderboard(props.day));
+  const [near, setNear] = createSignal(false);
+  const all = createMemo(() => fetchLeaderboard(props.day));
+  const ranking = createMemo(() => (near() ? fetchLeaderboard(props.day, true) : all()));
   return (
     <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar el ranking.</p>}>
       <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
-        <Show
-          when={entries().length > 0}
-          fallback={<p class="py-6 text-center text-muted">Nadie ha jugado el #{props.day} todavía.</p>}
-        >
-          <ol class="flex flex-col gap-1">
-            <For each={entries()} keyed={(e) => e.playerId}>
-              {(entry) => (
-                <li
-                  class={[
-                    'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
-                    entry().playerId === props.playerId ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
-                  ]}
-                >
-                  <Show when={entry().rank <= 3} fallback={<span class="text-center text-muted">{entry().rank}</span>}>
-                    <span class="medal" data-rank={entry().rank}>
-                      {entry().rank}
+        <div class="flex flex-col gap-2">
+          <Show when={all().city}>
+            {(city) => (
+              <div class="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1 text-sm" role="group" aria-label="Filtrar ranking">
+                <For each={[false, true]}>
+                  {(onlyCity) => (
+                    <button
+                      type="button"
+                      class={[
+                        'truncate rounded-md px-2 py-1.5 font-medium',
+                        near() === onlyCity ? 'bg-raised text-ink' : 'text-muted',
+                      ]}
+                      aria-pressed={near() === onlyCity ? 'true' : 'false'}
+                      onClick={() => setNear(onlyCity)}
+                    >
+                      {onlyCity ? city() : 'Todos'}
+                    </button>
+                  )}
+                </For>
+              </div>
+            )}
+          </Show>
+          <Show
+            when={ranking().entries.length > 0}
+            fallback={
+              <p class="py-6 text-center text-muted">
+                {near() ? `Nadie de ${ranking().city ?? 'tu ciudad'} ha jugado el #${props.day} todavía.` : `Nadie ha jugado el #${props.day} todavía.`}
+              </p>
+            }
+          >
+            <ol class="flex flex-col gap-1">
+              <For each={ranking().entries} keyed={(e) => e.playerId}>
+                {(entry) => (
+                  <li
+                    class={[
+                      'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
+                      entry().playerId === props.playerId ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
+                    ]}
+                  >
+                    <Show when={entry().rank <= 3} fallback={<span class="text-center text-muted">{entry().rank}</span>}>
+                      <span class="medal" data-rank={entry().rank}>
+                        {entry().rank}
+                      </span>
+                    </Show>
+                    <span class="flex min-w-0 flex-col">
+                      <span class="truncate">
+                        {entry().name}
+                        {entry().playerId === props.playerId ? ' (tú)' : ''}
+                      </span>
+                      <Show when={entry().city}>
+                        {(city) => <span class="truncate text-xs leading-tight text-muted">{city()}</span>}
+                      </Show>
                     </span>
-                  </Show>
-                  <span class="truncate">
-                    {entry().name}
-                    {entry().playerId === props.playerId ? ' (tú)' : ''}
-                  </span>
-                  <span class="flex items-center gap-2 text-xs">
-                    <span class="flex items-center gap-0.5 text-accent">
-                      <FlameIcon size={12} />x{entry().bestCombo}
+                    <span class="flex items-center gap-2 text-xs">
+                      <span class="flex items-center gap-0.5 text-accent">
+                        <FlameIcon size={12} />x{entry().bestCombo}
+                      </span>
                     </span>
-                  </span>
-                  <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
-                    <PotIcon size={14} class="text-accent" />
-                    {entry().eaten}
-                  </span>
-                </li>
-              )}
-            </For>
-          </ol>
-        </Show>
+                    <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
+                      <PotIcon size={14} class="text-accent" />
+                      {entry().eaten}
+                    </span>
+                  </li>
+                )}
+              </For>
+            </ol>
+          </Show>
+        </div>
       </Loading>
     </Errored>
   );

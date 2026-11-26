@@ -1,24 +1,24 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/workers-types';
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
-import type { LeaderboardEntry, SubmitResponse } from '../src/leaderboard-types';
+import type { LeaderboardEntry, LeaderboardResponse, SubmitResponse } from '../src/leaderboard-types';
 
 type Env = { DB: D1Database };
 
 const BEST_PER_PLAYER = `
   WITH ranked AS (
-    SELECT player_id, name, eaten, best_combo, status, created_at,
+    SELECT player_id, name, eaten, best_combo, status, created_at, city,
            ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY eaten DESC, best_combo DESC, created_at) AS pick,
            COUNT(*) OVER (PARTITION BY player_id) AS attempts
-    FROM attempts WHERE day = ?1
+    FROM attempts WHERE day = ?1 AND (?3 IS NULL OR city = ?3)
   ),
   best AS (
     SELECT *, RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank FROM ranked WHERE pick = 1
   )`;
 
 const TOP = `${BEST_PER_PLAYER}
-  SELECT player_id AS playerId, name, eaten, best_combo AS bestCombo, status, attempts, rank
+  SELECT player_id AS playerId, name, eaten, best_combo AS bestCombo, status, attempts, rank, city
   FROM best ORDER BY rank, created_at LIMIT 50`;
 
 const STANDING = `${BEST_PER_PLAYER}
@@ -26,7 +26,11 @@ const STANDING = `${BEST_PER_PLAYER}
 
 // INSERT OR IGNORE makes a resent attempt (say, after a timeout) a no-op instead of a second attempt.
 const INSERT_ATTEMPT = `INSERT OR IGNORE INTO attempts
-  (player_id, day, attempt, name, eaten, best_combo, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+  (player_id, day, attempt, name, eaten, best_combo, status, created_at, city) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+// Cloudflare geolocates every request by IP; only the city name is kept.
+const cityOf = (request: Request) =>
+  ((request as { cf?: IncomingRequestCfProperties }).cf?.city as string | undefined) ?? null;
 
 type Submission = { playerId: string; name: string; day: number; attempt: number; actions: Action[] };
 
@@ -66,10 +70,13 @@ function parseSubmission(body: unknown): Submission | null {
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 
-async function leaderboard(env: Env, day: number) {
+async function leaderboard(env: Env, request: Request, day: number) {
   if (!Number.isInteger(day)) return json({ error: 'invalid day' }, 400);
-  const { results } = await env.DB.prepare(TOP).bind(day).all<LeaderboardEntry>();
-  return json(results);
+  const city = cityOf(request);
+  const near = new URL(request.url).searchParams.get('near') === '1';
+  if (near && !city) return json({ city, entries: [] } satisfies LeaderboardResponse);
+  const { results } = await env.DB.prepare(TOP).bind(day, null, near ? city : null).all<LeaderboardEntry>();
+  return json({ city, entries: results } satisfies LeaderboardResponse);
 }
 
 async function submitScore(env: Env, request: Request) {
@@ -94,9 +101,12 @@ async function submitScore(env: Env, request: Request) {
       state.bestCombo,
       state.status,
       Date.now(),
+      cityOf(request),
     )
     .run();
-  const standing = await env.DB.prepare(STANDING).bind(submission.day, submission.playerId).first<SubmitResponse>();
+  const standing = await env.DB.prepare(STANDING)
+    .bind(submission.day, submission.playerId, null)
+    .first<SubmitResponse>();
   return json(standing);
 }
 
@@ -105,7 +115,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     const board = pathname.match(/^\/api\/leaderboard\/(-?\d+)$/);
-    if (board && request.method === 'GET') return leaderboard(env, Number(board[1]));
+    if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
     return json({ error: 'not found' }, 404);
   },
