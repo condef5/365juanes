@@ -10,7 +10,7 @@ import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './i
 import { type DayResult, storage } from '../storage';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
-import { Dock, Hint, Hud } from './Hud';
+import { AyudasColumn, Dock, dockLayout, Hint, Hud, Tray } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
@@ -101,6 +101,8 @@ export function App() {
     return () => removeEventListener('keydown', onKey);
   });
 
+  const tetris = dockLayout() === 'tetris';
+
   return (
     <>
     <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
@@ -147,8 +149,14 @@ export function App() {
       </header>
 
       <Hud game={game} />
-      <div class="board-area">
+      <Show when={tetris && !game.finished()}>
+        <Tray game={game} />
+      </Show>
+      <div class="board-area" data-aside={tetris ? '' : undefined}>
         <Board game={game} />
+        <Show when={tetris}>
+          <AyudasColumn game={game} />
+        </Show>
       </div>
 
       <Show
@@ -156,7 +164,9 @@ export function App() {
         fallback={
           <>
             <Hint game={game} />
-            <Dock game={game} />
+            <Show when={!tetris}>
+              <Dock game={game} />
+            </Show>
           </>
         }
       >

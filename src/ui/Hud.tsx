@@ -129,13 +129,32 @@ export function Hint(props: { game: DailyGame }) {
   );
 }
 
-type DockLayout = 'row' | 'stack' | 'grid' | 'grid4';
+type DockLayout = 'row' | 'stack' | 'grid' | 'grid4' | 'tetris';
 
-// Temporary: compare dock layouts with ?dock=row|stack|grid|grid4.
-const dockLayout = (): DockLayout => {
+// Temporary: compare dock layouts with ?dock=row|stack|grid|grid4|tetris.
+export const dockLayout = (): DockLayout => {
   const value = new URLSearchParams(location.search).get('dock');
-  return value === 'stack' || value === 'grid' || value === 'grid4' ? value : 'row';
+  return value === 'stack' || value === 'grid' || value === 'grid4' || value === 'tetris' ? value : 'row';
 };
+
+// Tetris-style: the platos wait above the mesa, the next ones queue beside them.
+export function Tray(props: { game: DailyGame }) {
+  const game = props.game;
+  return (
+    <div class="flex h-[84px] w-full shrink-0 items-stretch justify-center gap-2 pr-16">
+      <CurrentPlatos game={game} class="w-36" size={{ horizontal: '48px', vertical: '28px' }} />
+      <Upcoming game={game} class="w-20" size="22px" />
+    </div>
+  );
+}
+
+export function AyudasColumn(props: { game: DailyGame }) {
+  return (
+    <div class="flex w-14 shrink-0 flex-col gap-2 self-center" role="group" aria-label="Ayudas">
+      <Ayudas game={props.game} />
+    </div>
+  );
+}
 
 function CurrentPlatos(props: { game: DailyGame; class?: string; size: { horizontal: string; vertical: string } }) {
   const game = props.game;
@@ -188,7 +207,7 @@ function Upcoming(props: { game: DailyGame; class?: string; size: string }) {
   );
 }
 
-function Ayudas(props: { game: DailyGame; compact?: boolean }) {
+export function Ayudas(props: { game: DailyGame; compact?: boolean }) {
   const game = props.game;
   const inventory = () => game.state().inventory;
   return (

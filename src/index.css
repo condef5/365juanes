@@ -70,12 +70,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.5rem;
+}
+
+/* Room the side column of ayudas takes from the board's width (column + gap). */
+.board-area[data-aside] {
+  --aside-space: 4rem;
 }
 
 .board {
   --cell-size: min(
     96px,
-    calc((100cqw - 7 * var(--board-gap)) / 6),
+    calc((100cqw - var(--aside-space, 0px) - 7 * var(--board-gap)) / 6),
     calc((100cqh - 7 * var(--board-gap)) / 6)
   );
   display: grid;
