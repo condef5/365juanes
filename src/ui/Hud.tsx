@@ -1,10 +1,21 @@
 import type { JSX } from '@solidjs/web';
-import { For, Show, createSignal, onSettled } from 'solid-js';
-import { type CountdownKind, msUntilNextWindow } from '../engine/windows';
+import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
+import { MAX_HELD_ATTEMPTS, type CountdownKind, msUntilNextWindow } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
 import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
-import { intentosLabel, intentosSubline, nextAttemptsCopy, nextAttemptsLabel, windowCountdownParts } from './format';
+import {
+  counted,
+  intentosLabel,
+  intentosSubline,
+  nextAttemptsAtCopy,
+  nextAttemptsCopy,
+  nextAttemptsLabel,
+  pluralize,
+  showNextWindowHint,
+  windowCountdownParts,
+} from './format';
+import { previewAttemptsLeft, previewHintNextWindow } from './preview';
 import { Piece } from './Piece';
 
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
@@ -72,23 +83,55 @@ export function AttemptsCountdown(props: {
   );
 }
 
-export function Hud(props: { game: DailyGame }) {
+function AttemptsMeter(props: { left: number }) {
+  const [bump, setBump] = createSignal(false);
+  let last = props.left;
+  createEffect(
+    () => props.left,
+    (left) => {
+      if (left === last) return;
+      last = left;
+      setBump(false);
+      requestAnimationFrame(() => setBump(true));
+    },
+  );
+  const announced = () =>
+    props.left <= 0
+      ? 'Sin intentos'
+      : `Te ${pluralize(props.left, 'queda', 'quedan')} ${counted(props.left, 'intento')}`;
+  return (
+    <Stat label={intentosLabel(props.left)} class="attempts-stat">
+      <span class="attempts-meter" aria-label={announced()}>
+        <span class="flex items-center gap-2">
+          <span
+            class="attempts-count font-mono text-lg font-semibold leading-none tabular-nums"
+            data-bump={bump() ? '' : undefined}
+          >
+            {props.left === 0 ? '—' : props.left}
+          </span>
+          <span class="attempts-pips" aria-hidden="true">
+            <For each={Array.from({ length: MAX_HELD_ATTEMPTS }, (_, i) => i)}>
+              {(i) => <span class="attempts-pip" data-on={i < props.left ? '' : undefined} />}
+            </For>
+          </span>
+        </span>
+        <span class="attempts-subline text-[11px] font-semibold leading-none text-muted">
+          {intentosSubline(props.left)}
+        </span>
+      </span>
+    </Stat>
+  );
+}
+
+export function Hud(props: { game: DailyGame; hintNextWindow?: boolean }) {
   const game = props.game;
+  const left = () => previewAttemptsLeft() ?? game.summary().attemptsLeft;
   const comboStep = () => game.state().combo % REWARD_EVERY_COMBO;
   const playing = () => game.state().status === 'playing' && !game.finished();
   return (
-    <div class="flex w-full flex-col gap-1.5">
+    <div class="flex w-full flex-col gap-1.5" data-hud>
       <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
-      <Stat label={intentosLabel(game.summary().attemptsLeft)}>
-        <span class="flex flex-col gap-0.5">
-          <span class="font-mono text-lg font-semibold leading-none tabular-nums">
-            {game.summary().attemptsLeft === 0 ? '—' : game.summary().attemptsLeft}
-          </span>
-          <span class="text-[11px] font-semibold leading-none text-muted">
-            {intentosSubline(game.summary().attemptsLeft)}
-          </span>
-        </span>
-      </Stat>
+      <AttemptsMeter left={left()} />
       <Stat label="Combo" hot={game.state().combo >= 3}>
         <span
           class="flex h-[18px] items-center gap-1"
@@ -129,7 +172,12 @@ export function Hud(props: { game: DailyGame }) {
         </span>
       </Stat>
       </div>
-      <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen={!playing()} capitalize />
+      <Show when={showNextWindowHint(left(), props.hintNextWindow ?? previewHintNextWindow())}>
+        <p class="attempts-next-hint">{nextAttemptsAtCopy()}</p>
+      </Show>
+      <Show when={left() === 0}>
+        <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen={!playing()} capitalize />
+      </Show>
     </div>
   );
 }
@@ -154,7 +202,7 @@ function ItemButton(props: {
       data-spent={spent() ? '' : undefined}
       disabled={props.disabled}
       title={props.description}
-      aria-label={`${props.name}: ${props.description}. Te quedan ${props.count}`}
+      aria-label={`${props.name}: ${props.description}. Te ${pluralize(props.count, 'queda', 'quedan')} ${props.count}`}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}
       onClick={() => props.onClick()}
     >

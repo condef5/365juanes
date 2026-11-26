@@ -1,4 +1,24 @@
-import type { CountdownKind } from '../engine/windows';
+import {
+  limaMsIntoDay,
+  MAX_HELD_ATTEMPTS,
+  windowEndUtc,
+  windowIndex,
+  WINDOWS_PER_DAY,
+  type CountdownKind,
+} from '../engine/windows';
+
+/** Variant B: when exactly 1 attempt remains, hint the next window time. Default is A (off). */
+export const HINT_NEXT_WINDOW_WHEN_ONE = false;
+
+/** Singular when n === 1, otherwise the plural. */
+export function pluralize(n: number, singular: string, plural = `${singular}s`): string {
+  return n === 1 ? singular : plural;
+}
+
+/** "1 intento" / "3 intentos" */
+export function counted(n: number, singular: string, plural = `${singular}s`): string {
+  return `${n} ${pluralize(n, singular, plural)}`;
+}
 
 export function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -13,12 +33,12 @@ export function betterThan(standing: { total: number; below: number }): number |
 
 /** "1 olla vaciada" / "3 ollas vaciadas" */
 export function ollasVaciadas(times: number): string {
-  return times === 1 ? '1 olla vaciada' : `${times} ollas vaciadas`;
+  return counted(times, 'olla vaciada', 'ollas vaciadas');
 }
 
 /** "¡Estás en el salón! Vas 1 olla." / "… Vas 3 ollas." */
 export function hallCheer(times: number): string {
-  return times === 1 ? '¡Estás en el salón! Vas 1 olla.' : `¡Estás en el salón! Vas ${times} ollas.`;
+  return `¡Estás en el salón! Vas ${counted(times, 'olla')}.`;
 }
 
 export type WindowCountdownParts = {
@@ -66,19 +86,39 @@ export function nextAttemptsCopy(ms: number, kind: CountdownKind): string {
 
 /** Remaining tries, including the board in play or the one you can start now. */
 export function intentosLabel(left: number): string {
-  return left === 1 ? 'Intento' : 'Intentos';
+  return pluralize(left, 'Intento', 'Intentos');
 }
 
-/** Subline under the remaining count. "Sin intentos" when there are none left. */
+/** Subline under the remaining count. */
 export function intentosSubline(left: number): string {
-  if (left <= 0) return 'Sin intentos';
-  if (left === 1) return 'te queda este';
-  return 'te quedan hoy';
+  if (left <= 0) return 'la olla descansa';
+  if (left === 1) return 'el último en la olla';
+  if (left >= MAX_HELD_ATTEMPTS) return 'olla llena';
+  return 'en la olla';
 }
 
 /** "Intentar de nuevo (te quedan 2)" — `left` already includes the next board. */
 export function retryAttemptsCopy(left: number): string {
   if (left <= 0) return 'Intentar de nuevo';
-  if (left === 1) return 'Intentar de nuevo (te queda 1)';
-  return `Intentar de nuevo (te quedan ${left})`;
+  return `Intentar de nuevo (te ${pluralize(left, 'queda', 'quedan')} ${left})`;
+}
+
+/** "Te queda 1 intento con los mismos platos." */
+export function attemptsLeftText(left: number): string {
+  return `Te ${pluralize(left, 'queda', 'quedan')} ${counted(left, 'intento')} con los mismos platos.`;
+}
+
+/** Lima clock of the next window opening, e.g. "más intentos a las 16:00". */
+export function nextAttemptsAtCopy(now = Date.now()): string {
+  const at = windowEndUtc(windowIndex(now), now);
+  const hour = Math.floor(limaMsIntoDay(at) / 3_600_000);
+  const time = `${String(hour).padStart(2, '0')}:00`;
+  return windowIndex(now) === WINDOWS_PER_DAY - 1
+    ? `más intentos mañana a las ${time}`
+    : `más intentos a las ${time}`;
+}
+
+/** Variant B: a next-window hint only when exactly one attempt remains. */
+export function showNextWindowHint(left: number, enabled = HINT_NEXT_WINDOW_WHEN_ONE): boolean {
+  return enabled && left === 1;
 }

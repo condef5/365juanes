@@ -1,5 +1,7 @@
+import { ATTEMPTS_PER_WINDOW, MAX_HELD_ATTEMPTS } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { HintId, HintsSeen } from '../storage';
+import { counted, pluralize } from './format';
 
 export const introCopy = {
   title: `Vacía la olla de ${POT_SIZE} juanes`,
@@ -13,7 +15,7 @@ export const helpCopy = {
     `Vacía la olla de ${POT_SIZE} juanes. Toca una casilla para servir tus platos; junta 3 iguales en fila o columna.`,
     `Cada turno seguido que limpies sube el combo. En ×${REWARD_EVERY_COMBO} ganas una ayuda.`,
     `Charapita: tócala y luego la mesa para quemar un área de 3×3. Giro: toca tus platos para girarlos durante ${ITEM_TURNS} turnos.`,
-    'Cada 8 horas se cocinan 2 intentos más; puedes guardar hasta 4. Al ranking va tu mejor intento del día.',
+    `Cada 8 horas se cocinan ${counted(ATTEMPTS_PER_WINDOW, 'intento')} más; puedes guardar hasta ${MAX_HELD_ATTEMPTS}. Al ranking va tu mejor intento del día.`,
   ],
   action: 'Listo',
 } as const;
@@ -44,16 +46,10 @@ export function attemptHintCopy(
       description: 'Al ranking va tu mejor intento.',
     };
   }
-  if (remaining > 1) {
+  if (remaining >= 1) {
     return {
-      title: 'Aún te quedan intentos',
-      description: `Te quedan ${remaining} intentos con los mismos platos. Al ranking va tu mejor intento.`,
-    };
-  }
-  if (remaining === 1) {
-    return {
-      title: 'Te queda un intento',
-      description: 'Te queda 1 intento con los mismos platos. Al ranking va tu mejor intento.',
+      title: remaining === 1 ? 'Te queda un intento' : 'Aún te quedan intentos',
+      description: `Te ${pluralize(remaining, 'queda', 'quedan')} ${counted(remaining, 'intento')} con los mismos platos. Al ranking va tu mejor intento.`,
     };
   }
   if (lastWindow) {
@@ -64,7 +60,7 @@ export function attemptHintCopy(
   }
   return {
     title: 'Se acabaron los intentos de este turno',
-    description: 'En el próximo turno se cocinan 2 intentos más; puedes guardar hasta 4. Al ranking va tu mejor intento del día.',
+    description: `En el próximo turno se cocinan ${counted(ATTEMPTS_PER_WINDOW, 'intento')} más; puedes guardar hasta ${MAX_HELD_ATTEMPTS}. Al ranking va tu mejor intento del día.`,
   };
 }
 

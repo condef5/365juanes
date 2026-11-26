@@ -15,17 +15,12 @@ import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
-import { formatCountdown, nextAttemptsWaiting, retryAttemptsCopy } from './format';
+import { attemptsLeftText, formatCountdown, nextAttemptsWaiting, retryAttemptsCopy } from './format';
+import { previewAttemptsLeft } from './preview';
 import { AttemptsCountdown } from './Hud';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
 import { PlayerChip, type PlayerIntent } from './Player';
-
-function attemptsLeftText(left: number) {
-  return left === 1
-    ? 'Te queda 1 intento con los mismos platos.'
-    : `Te quedan ${left} intentos con los mismos platos.`;
-}
 
 function SectionLabel(props: { children: string }) {
   return <h3 class="text-xs font-bold uppercase tracking-widest text-muted">{props.children}</h3>;
@@ -51,6 +46,10 @@ export function Results(props: {
     msUntilNextWindow(),
   );
   const [dayCountdown, setDayCountdown] = createSignal(msUntilNextDay());
+
+  const left = () => previewAttemptsLeft() ?? props.summary.attemptsLeft;
+  const canRetry = () => (previewAttemptsLeft() !== null ? left() > 0 : props.summary.canRetry);
+  const attemptsOver = () => (previewAttemptsLeft() !== null ? left() === 0 : props.summary.attemptsOver);
 
   const latest = createMemo(() => props.summary.finished.at(-1) ?? props.summary.current);
   const hero = createMemo(() => (props.summary.dayOver ? (props.summary.best ?? latest()) : latest()));
@@ -111,8 +110,8 @@ export function Results(props: {
                   : 'Se llenó la mesa'}
             </DialogTitle>
             <DialogDescription class="text-sm text-muted">
-              {props.summary.canRetry
-                ? attemptsLeftText(props.summary.attemptsLeft)
+              {canRetry()
+                ? attemptsLeftText(left())
                 : props.summary.dayOver
                   ? 'Vuelve mañana por otra olla.'
                   : nextAttemptsWaiting(props.summary.countdownKind)}
@@ -167,12 +166,12 @@ export function Results(props: {
                   />
                 </Show>
                 <div class="flex flex-col gap-2">
-                  <Show when={props.summary.canRetry}>
-                    <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onRetry()}>
-                      <RotateIcon size={18} /> {retryAttemptsCopy(props.summary.attemptsLeft)}
+                  <Show when={canRetry()}>
+                    <Button class="push w-full py-3" data-tone="accent" data-retry ref={clicky()} onClick={() => props.onRetry()}>
+                      <RotateIcon size={18} /> {retryAttemptsCopy(left())}
                     </Button>
                   </Show>
-                  <Show when={props.summary.attemptsOver && !props.summary.dayOver}>
+                  <Show when={attemptsOver() && !props.summary.dayOver}>
                     <AttemptsCountdown kind={props.summary.countdownKind} reloadWhen capitalize class="py-1" />
                   </Show>
                   <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>

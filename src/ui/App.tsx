@@ -20,6 +20,7 @@ import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldSh
 import { Tutorial, type TutorialMode } from './Tutorial';
 import { copyText } from './copy';
 import { retryAttemptsCopy } from './format';
+import { isPreviewingAttempts, previewAttemptsLeft, previewResultsOpen } from './preview';
 import { Player, type PlayerIntent } from './Player';
 
 // Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
@@ -49,8 +50,10 @@ export function App() {
   const [history, setHistory] = createSignal(storage.history());
   const [playerName, setPlayerName] = createSignal(storage.playerName());
   const [tutorialMode, setTutorialMode] = createSignal<TutorialMode>('intro');
-  const [tutorialOpen, setTutorialOpen] = createSignal(!storage.tutorialSeen() && !pendingTransfer);
-  const [resultsOpen, setResultsOpen] = createSignal(false);
+  const [tutorialOpen, setTutorialOpen] = createSignal(
+    !storage.tutorialSeen() && !pendingTransfer && !isPreviewingAttempts(),
+  );
+  const [resultsOpen, setResultsOpen] = createSignal(previewResultsOpen());
   const [rankingOpen, setRankingOpen] = createSignal(false);
   const [playerOpen, setPlayerOpen] = createSignal(!!pendingTransfer);
   const [playerIntent, setPlayerIntent] = createSignal<PlayerIntent>('home');
@@ -361,12 +364,12 @@ export function App() {
                   ? `¡Te comiste los ${POT_SIZE} juanes!`
                   : `Se llenó la mesa. Comiste ${game.eaten()} juanes.`}
               </p>
-              <Show when={game.summary().canRetry}>
-                <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
-                  <RotateIcon size={18} /> {retryAttemptsCopy(game.summary().attemptsLeft)}
+              <Show when={previewAttemptsLeft() !== null ? previewAttemptsLeft()! > 0 : game.summary().canRetry}>
+                <button type="button" class="push w-full" data-tone="accent" data-retry ref={clicky()} onClick={retry}>
+                  <RotateIcon size={18} /> {retryAttemptsCopy(previewAttemptsLeft() ?? game.summary().attemptsLeft)}
                 </button>
               </Show>
-              <Show when={game.summary().attemptsOver && !game.summary().dayOver}>
+              <Show when={(previewAttemptsLeft() !== null ? previewAttemptsLeft() === 0 : game.summary().attemptsOver) && !game.summary().dayOver}>
                 <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen capitalize />
               </Show>
               <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
@@ -410,7 +413,7 @@ export function App() {
           clearTransferQuery();
         }}
       />
-      <Show when={game.finished()}>
+      <Show when={game.finished() || previewResultsOpen()}>
         <Results
           open={resultsOpen()}
           onOpenChange={setResultsOpen}

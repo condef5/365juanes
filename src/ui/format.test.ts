@@ -1,15 +1,21 @@
 import { expect, test } from 'bun:test';
 import {
+  attemptsLeftText,
+  counted,
   formatWindowCountdown,
   hallCheer,
+  HINT_NEXT_WINDOW_WHEN_ONE,
+  intentosLabel,
+  intentosSubline,
+  nextAttemptsAtCopy,
   nextAttemptsCopy,
   nextAttemptsLabel,
   nextAttemptsWaiting,
   ollasVaciadas,
-  windowCountdownParts,
-  intentosLabel,
-  intentosSubline,
+  pluralize,
   retryAttemptsCopy,
+  showNextWindowHint,
+  windowCountdownParts,
 } from './format';
 
 test('ollasVaciadas uses the singular and the plural', () => {
@@ -59,16 +65,50 @@ test('nextAttemptsLabel and nextAttemptsWaiting stay in sentence case', () => {
 });
 
 test('intentosLabel and intentosSubline describe remaining tries, including the current board', () => {
+  expect(intentosLabel(4)).toBe('Intentos');
+  expect(intentosSubline(4)).toBe('olla llena');
   expect(intentosLabel(3)).toBe('Intentos');
-  expect(intentosSubline(3)).toBe('te quedan hoy');
+  expect(intentosSubline(3)).toBe('en la olla');
   expect(intentosLabel(1)).toBe('Intento');
-  expect(intentosSubline(1)).toBe('te queda este');
+  expect(intentosSubline(1)).toBe('el último en la olla');
   expect(intentosLabel(0)).toBe('Intentos');
-  expect(intentosSubline(0)).toBe('Sin intentos');
+  expect(intentosSubline(0)).toBe('la olla descansa');
 });
 
 test('retryAttemptsCopy names how many tries are left, including the next board', () => {
   expect(retryAttemptsCopy(3)).toBe('Intentar de nuevo (te quedan 3)');
   expect(retryAttemptsCopy(1)).toBe('Intentar de nuevo (te queda 1)');
   expect(retryAttemptsCopy(0)).toBe('Intentar de nuevo');
+});
+
+test('pluralize and counted pick the singular only for 1', () => {
+  expect(pluralize(1, 'intento')).toBe('intento');
+  expect(pluralize(0, 'intento')).toBe('intentos');
+  expect(pluralize(2, 'intento')).toBe('intentos');
+  expect(pluralize(1, 'olla vaciada', 'ollas vaciadas')).toBe('olla vaciada');
+  expect(pluralize(3, 'olla vaciada', 'ollas vaciadas')).toBe('ollas vaciadas');
+  expect(counted(1, 'intento')).toBe('1 intento');
+  expect(counted(4, 'intento')).toBe('4 intentos');
+  expect(counted(1, 'olla vaciada', 'ollas vaciadas')).toBe('1 olla vaciada');
+});
+
+test('attemptsLeftText uses queda/quedan and intento/intentos', () => {
+  expect(attemptsLeftText(1)).toBe('Te queda 1 intento con los mismos platos.');
+  expect(attemptsLeftText(3)).toBe('Te quedan 3 intentos con los mismos platos.');
+});
+
+test('nextAttemptsAtCopy names the next Lima window opening', () => {
+  // Lima is UTC-5: 10:00 Lima = 15:00 UTC, 18:00 Lima = 23:00 UTC, 03:00 Lima = 08:00 UTC.
+  const lima = (hour: number) => Date.UTC(2026, 10, 26, hour + 5, 0, 0);
+  expect(nextAttemptsAtCopy(lima(3))).toBe('más intentos a las 08:00');
+  expect(nextAttemptsAtCopy(lima(10))).toBe('más intentos a las 16:00');
+  expect(nextAttemptsAtCopy(lima(18))).toBe('más intentos mañana a las 00:00');
+});
+
+test('showNextWindowHint is variant B, only when exactly one remains, and defaults to A (off)', () => {
+  expect(HINT_NEXT_WINDOW_WHEN_ONE).toBe(false);
+  expect(showNextWindowHint(1)).toBe(false);
+  expect(showNextWindowHint(1, true)).toBe(true);
+  expect(showNextWindowHint(0, true)).toBe(false);
+  expect(showNextWindowHint(4, true)).toBe(false);
 });
