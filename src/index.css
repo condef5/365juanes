@@ -23,6 +23,10 @@
   --color-accent: #7ccf6f;
   --color-accent-ink: #0b1a0a;
   --color-danger: #f87171;
+  /* Hall of fame metal: gold on navy, not a second product accent. */
+  --color-gold: #e8c547;
+  --color-gold-bright: #ffe66d;
+  --color-gold-ink: #1a1300;
 }
 
 :root {
@@ -420,4 +424,173 @@ body {
 
 .push[data-nudge] {
   animation: shake 0.4s;
+}
+
+/* Salón de la fama: premium gold on the existing navy, static if motion is reduced. */
+.hall-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: center;
+  padding: 0.15rem 0 0.15rem;
+}
+
+.hall-trophy {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--color-gold-bright);
+  background: radial-gradient(circle at 50% 45%, rgb(232 197 71 / 0.28), transparent 70%);
+  filter: drop-shadow(0 0 10px rgb(232 197 71 / 0.45));
+}
+
+.hall-sparkle {
+  position: absolute;
+  width: 0.35rem;
+  height: 0.35rem;
+  background: var(--color-gold-bright);
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px var(--color-gold-bright);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.hall-sparkle:nth-child(2) { top: 0.05rem; right: 0.05rem; width: 0.28rem; height: 0.28rem; }
+.hall-sparkle:nth-child(3) { bottom: 0.15rem; left: 0.05rem; width: 0.22rem; height: 0.22rem; }
+.hall-sparkle:nth-child(4) { top: 0.2rem; left: 0.15rem; width: 0.16rem; height: 0.16rem; }
+
+.hall-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--color-gold-bright);
+  text-shadow: 0 0 18px rgb(232 197 71 / 0.35);
+}
+
+.hall-subtitle {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+
+.hall-row[data-place='1'],
+.hall-row[data-place='2'],
+.hall-row[data-place='3'] {
+  position: relative;
+  overflow: hidden;
+}
+
+.hall-row[data-place='1'] {
+  background: linear-gradient(135deg, rgb(232 197 71 / 0.22), rgb(23 33 51 / 0.9) 62%);
+  box-shadow:
+    inset 0 0 0 1px rgb(232 197 71 / 0.55),
+    0 0 14px rgb(232 197 71 / 0.22);
+}
+
+.hall-row[data-place='2'] {
+  background: linear-gradient(135deg, rgb(241 245 249 / 0.16), rgb(23 33 51 / 0.9) 62%);
+  box-shadow: inset 0 0 0 1px rgb(241 245 249 / 0.35);
+}
+
+.hall-row[data-place='3'] {
+  background: linear-gradient(135deg, rgb(244 177 131 / 0.2), rgb(23 33 51 / 0.9) 62%);
+  box-shadow: inset 0 0 0 1px rgb(244 177 131 / 0.4);
+}
+
+.hall-row[data-place='1']::after {
+  content: '';
+  position: absolute;
+  inset: -40% -60%;
+  background: linear-gradient(120deg, transparent 40%, rgb(255 255 255 / 0.22) 50%, transparent 60%);
+  animation: hall-shine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.hall-row[data-you='true'] {
+  background: rgb(232 197 71 / 0.12);
+  box-shadow: inset 0 0 0 1px var(--color-gold);
+}
+
+.hall-row[data-place='1'][data-you='true'] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-gold-bright),
+    0 0 14px rgb(232 197 71 / 0.28);
+}
+
+.hall-invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  border: 1px dashed var(--color-gold);
+  border-radius: 0.85rem;
+  background: rgb(232 197 71 / 0.08);
+  padding: 0.85rem 0.9rem;
+  text-align: center;
+}
+
+.hall-invite p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+
+.hall-invite[data-in] {
+  background: rgb(232 197 71 / 0.14);
+  border-style: solid;
+}
+
+.hall-empty {
+  border-color: var(--color-gold);
+  background: rgb(232 197 71 / 0.07);
+  color: var(--color-ink);
+}
+
+.hall-empty .hall-empty-title {
+  color: var(--color-gold-bright);
+}
+
+.push[data-tone='gold'] {
+  --face: var(--color-gold);
+  --edge: #8a6a12;
+  --ink: var(--color-gold-ink);
+}
+
+@keyframes hall-shine {
+  from { transform: translateX(-20%) rotate(8deg); }
+  to { transform: translateX(20%) rotate(8deg); }
+}
+
+@keyframes hall-twinkle {
+  50% { opacity: 0.35; transform: rotate(45deg) scale(0.7); }
+}
+
+.hall-sparkle {
+  animation: hall-twinkle 2.6s ease-in-out infinite;
+}
+
+.hall-sparkle:nth-child(3) { animation-delay: 0.7s; }
+.hall-sparkle:nth-child(4) { animation-delay: 1.4s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hall-row[data-place='1']::after,
+  .hall-sparkle {
+    animation: none;
+  }
+
+  .hall-sparkle {
+    opacity: 0.75;
+    transform: rotate(45deg);
+  }
+
+  .hall-trophy {
+    filter: none;
+  }
 }
