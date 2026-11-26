@@ -7,7 +7,7 @@ import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
 import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
-import { type DayResult, resetAll, storage } from '../storage';
+import { type DayResult, storage } from '../storage';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
 import { Dock, Hint, Hud } from './Hud';
@@ -102,20 +102,8 @@ export function App() {
   });
 
   return (
-    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-2 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
-      <Show when={import.meta.env.DEV}>
-        <button
-          type="button"
-          class="self-start rounded border border-dashed border-danger px-2 py-0.5 font-mono text-xs text-danger"
-          onClick={() => {
-            if (!confirm('¿Borrar todo lo guardado (intentos, historial, nombre) y empezar de cero?')) return;
-            resetAll();
-            location.reload();
-          }}
-        >
-          DEV · reiniciar datos
-        </button>
-      </Show>
+    <>
+    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
       <header class="flex w-full items-center justify-between">
         <button
           type="button"
@@ -221,7 +209,7 @@ export function App() {
           }}
         />
       </Show>
-
+    </main>
       <ToastRegion>
         {() => (
           <Toast>
@@ -230,6 +218,6 @@ export function App() {
           </Toast>
         )}
       </ToastRegion>
-    </main>
+    </>
   );
 }

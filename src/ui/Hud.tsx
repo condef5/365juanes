@@ -9,10 +9,10 @@ import { Piece } from './Piece';
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
   return (
     <div
-      class={['combo-meter flex flex-col justify-center gap-1 rounded-lg bg-surface px-3 py-2', props.class]}
+      class={['combo-meter flex flex-col justify-center gap-1 rounded-lg bg-surface px-3 py-1.5', props.class]}
       data-hot={props.hot ? '' : undefined}
     >
-      <span class="text-xs font-medium uppercase tracking-wide text-muted">{props.label}</span>
+      <span class="text-xs font-medium uppercase leading-none tracking-wide text-muted">{props.label}</span>
       {props.children}
     </div>
   );
@@ -55,7 +55,7 @@ export function Hud(props: { game: DailyGame }) {
           </span>
         </span>
         <span
-          class="h-1.5 overflow-hidden rounded-full bg-raised"
+          class="h-1 overflow-hidden rounded-full bg-raised"
           role="progressbar"
           aria-label="Juanes comidos"
           aria-valuemin={0}
@@ -137,17 +137,21 @@ export function Dock(props: { game: DailyGame }) {
         {(piece) => (
           <button
             type="button"
-            class="push relative h-full w-[88px] shrink-0 flex-col gap-1 p-1"
+            class="push relative h-full w-[104px] shrink-0 flex-col gap-1 p-1 ring-2 ring-accent"
             data-nudge={game.lockNudge() ? '' : undefined}
             aria-label={
               game.canRotate()
-                ? `Girar los platos, ahora en ${game.orientation()}`
-                : `Platos en ${game.orientation()}, no se pueden girar`
+                ? `Tus platos, en ${game.orientation()}. Toca para girarlos`
+                : `Tus platos, en ${game.orientation()}, no se pueden girar`
             }
             onClick={() => game.rotate()}
           >
             <span class="flex flex-1 items-center justify-center">
-              <Piece piece={piece()} orientation={game.orientation()} size="28px" />
+              <Piece
+                piece={piece()}
+                orientation={game.orientation()}
+                size={game.orientation() === 'horizontal' ? '40px' : '28px'}
+              />
             </span>
             <span class="flex items-center gap-1 text-xs font-medium leading-none text-muted">
               <Show when={game.canRotate()} fallback={<LockIcon size={11} />}>
@@ -159,7 +163,7 @@ export function Dock(props: { game: DailyGame }) {
         )}
       </Show>
       <div
-        class="flex w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line"
+        class="flex w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line"
         aria-label="Siguientes platos"
       >
         <span class="flex flex-1 items-center">
