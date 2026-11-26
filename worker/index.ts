@@ -2,7 +2,7 @@ import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/worker
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
-import type { LeaderboardEntry, SubmitResponse } from '../src/leaderboard-types';
+import type { LeaderboardEntry, LeaderboardResponse, SubmitResponse } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey } from '../src/names';
 
 type Env = { DB: D1Database };
@@ -18,10 +18,19 @@ const BEST_PER_PLAYER = `
     SELECT *, RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank FROM ranked WHERE pick = 1
   )`;
 
-const TOP = `${BEST_PER_PLAYER}
-  SELECT p.name, b.city, b.eaten, b.best_combo AS bestCombo, b.status, b.attempts, b.rank, b.player_id = ?2 AS you
-  FROM best b JOIN players p ON p.player_id = b.player_id
-  ORDER BY b.rank, b.created_at LIMIT 50`;
+const TOP_SIZE = 50;
+
+// The top of the list plus the viewer's own row (?2), so a player below the top still sees their place.
+const TOP = `${BEST_PER_PLAYER},
+  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY rank, created_at) AS position FROM best)
+  SELECT p.name, l.city, l.eaten, l.best_combo AS bestCombo, l.status, l.attempts, l.rank, l.position,
+         l.player_id = ?2 AS you
+  FROM listed l JOIN players p ON p.player_id = l.player_id
+  WHERE l.position <= ${TOP_SIZE} OR l.player_id = ?2
+  ORDER BY l.position`;
+
+// Highest attempt number already saved, so attempts must arrive in order: 1, then 2, then 3.
+const LAST_ATTEMPT = 'SELECT COALESCE(MAX(attempt), 0) AS last FROM attempts WHERE player_id = ? AND day = ?';
 
 const STANDING = `${BEST_PER_PLAYER}
   SELECT eaten, attempts, rank, (SELECT COUNT(*) FROM best) AS total FROM best WHERE player_id = ?2`;
@@ -75,8 +84,14 @@ const json = (data: unknown, status = 200) => Response.json(data, { status });
 async function leaderboard(env: Env, request: Request, day: number) {
   if (!Number.isInteger(day)) return json({ error: 'invalid day' }, 400);
   const me = new URL(request.url).searchParams.get('me') ?? '';
-  const { results } = await env.DB.prepare(TOP).bind(day, me).all<Omit<LeaderboardEntry, 'you'> & { you: number }>();
-  return json(results.map((row): LeaderboardEntry => ({ ...row, you: row.you === 1 })));
+  const { results } = await env.DB.prepare(TOP)
+    .bind(day, me)
+    .all<Omit<LeaderboardEntry, 'you'> & { you: number; position: number }>();
+  const entries = results.map(({ position, ...row }) => ({ position, entry: { ...row, you: row.you === 1 } }));
+  return json({
+    top: entries.filter((e) => e.position <= TOP_SIZE).map((e) => e.entry),
+    you: entries.find((e) => e.position > TOP_SIZE)?.entry ?? null,
+  } satisfies LeaderboardResponse);
 }
 
 type Claim = 'ok' | 'taken' | 'blocked';
@@ -148,6 +163,10 @@ async function submitScore(env: Env, request: Request) {
 
   const claim = await ensurePlayer(env, submission.playerId, submission.name);
   if (claim !== 'ok') return claimError(claim);
+
+  // A resend of a saved attempt is fine (INSERT OR IGNORE keeps the first); skipping ahead is not.
+  const { last } = (await env.DB.prepare(LAST_ATTEMPT).bind(submission.playerId, submission.day).first<{ last: number }>())!;
+  if (submission.attempt > last + 1) return json({ error: 'attempt out of order', next: last + 1 }, 409);
 
   await env.DB.prepare(INSERT_ATTEMPT)
     .bind(

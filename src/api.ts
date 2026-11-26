@@ -1,5 +1,5 @@
 import type { Action } from './engine/game';
-import type { LeaderboardEntry, SubmitResponse } from './leaderboard-types';
+import type { LeaderboardResponse, SubmitResponse } from './leaderboard-types';
 
 /** The server refused the ranking name: another active player holds it, or it isn't allowed. */
 export class NameError extends Error {
@@ -8,13 +8,22 @@ export class NameError extends Error {
   }
 }
 
-async function nameErrorFrom(response: Response): Promise<NameError | null> {
-  if (response.status !== 409 && response.status !== 422) return null;
-  const { error } = (await response.clone().json().catch(() => ({}))) as { error?: string };
-  return error === 'name taken' ? new NameError('taken') : error === 'name not allowed' ? new NameError('blocked') : null;
+/** The server has fewer attempts saved than this phone thinks; `next` is the one it expects. */
+export class AttemptOrderError extends Error {
+  constructor(readonly next: number) {
+    super(`attempt out of order, expected ${next}`);
+  }
 }
 
-export async function fetchLeaderboard(day: number, playerId: string): Promise<LeaderboardEntry[]> {
+async function apiErrorFrom(response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => ({}))) as { error?: string; next?: number };
+  if (body.error === 'name taken') return new NameError('taken');
+  if (body.error === 'name not allowed') return new NameError('blocked');
+  if (body.error === 'attempt out of order' && typeof body.next === 'number') return new AttemptOrderError(body.next);
+  return new Error(`${response.url} ${response.status}`);
+}
+
+export async function fetchLeaderboard(day: number, playerId: string): Promise<LeaderboardResponse> {
   const response = await fetch(`/api/leaderboard/${day}?me=${encodeURIComponent(playerId)}`);
   if (!response.ok) throw new Error(`leaderboard ${response.status}`);
   return response.json();
@@ -32,7 +41,7 @@ export async function submitScore(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  if (!response.ok) throw (await nameErrorFrom(response)) ?? new Error(`submit ${response.status}`);
+  if (!response.ok) throw await apiErrorFrom(response);
   return response.json();
 }
 
@@ -43,5 +52,5 @@ export async function saveName(playerId: string, name: string): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ playerId, name }),
   });
-  if (!response.ok) throw (await nameErrorFrom(response)) ?? new Error(`name ${response.status}`);
+  if (!response.ok) throw await apiErrorFrom(response);
 }

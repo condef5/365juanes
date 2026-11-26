@@ -1,6 +1,6 @@
 import { Toast, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, onSettled, Show } from 'solid-js';
-import { NameError, saveName as claimName, submitScore } from '../api';
+import { AttemptOrderError, NameError, saveName as claimName, submitScore } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
 import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
@@ -75,10 +75,19 @@ export function App() {
     const play = storage.play(day);
     const { finished } = summarize(game.puzzle, play);
     let sent = history()[day]?.submitted ?? 0;
+    let resynced = false;
     try {
-      for (; sent < finished.length; sent++) {
-        const response = await submitScore({ playerId, name, day, attempt: sent + 1, actions: play[sent]! });
-        saveResult({ submitted: sent + 1, rank: response.rank, total: response.total });
+      while (sent < finished.length) {
+        try {
+          const response = await submitScore({ playerId, name, day, attempt: sent + 1, actions: play[sent]! });
+          sent++;
+          saveResult({ submitted: sent, rank: response.rank, total: response.total });
+        } catch (error) {
+          // The server lost or never got earlier attempts: every finished play is on this phone, so resend from there.
+          if (!(error instanceof AttemptOrderError) || resynced || error.next > sent) throw error;
+          resynced = true;
+          sent = error.next - 1;
+        }
       }
     } catch (error) {
       // The saved name was taken over (its 30 days ran out) or refused: forget it so the form asks again.

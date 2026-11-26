@@ -12,4 +12,7 @@ export type LeaderboardEntry = {
   you: boolean;
 };
 
+// `you` is the viewer's row when it falls below the top; inside the top it's flagged there instead.
+export type LeaderboardResponse = { top: LeaderboardEntry[]; you: LeaderboardEntry | null };
+
 export type SubmitResponse = { eaten: number; attempts: number; rank: number; total: number };

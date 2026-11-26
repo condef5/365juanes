@@ -8,13 +8,50 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
 import { createMemo, Errored, For, Loading, Show } from 'solid-js';
 import { fetchLeaderboard } from '../api';
+import type { LeaderboardEntry } from '../leaderboard-types';
 import { clicky } from '../sound';
 import { CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
 import { type History, resetAll, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
 
+function RankingRow(props: { entry: LeaderboardEntry }) {
+  const entry = () => props.entry;
+  return (
+    <li
+      class={[
+        'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
+        entry().you ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
+      ]}
+    >
+      <Show when={entry().rank <= 3} fallback={<span class="text-center font-mono text-muted tabular-nums">{entry().rank}</span>}>
+        <span class="medal" data-rank={entry().rank}>
+          {entry().rank}
+        </span>
+      </Show>
+      <span class="flex min-w-0 items-baseline gap-1.5">
+        <span class="truncate">
+          {entry().name}
+          <Show when={entry().you}>
+            <span class="sr-only"> (tú)</span>
+          </Show>
+        </span>
+        <Show when={entry().city}>
+          {(city) => <span class="shrink-0 truncate text-xs text-muted">{city()}</span>}
+        </Show>
+      </span>
+      <span class="flex items-center gap-0.5 text-xs text-accent">
+        <FlameIcon size={12} />x{entry().bestCombo}
+      </span>
+      <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
+        <PotIcon size={14} class="text-accent" />
+        {entry().eaten}
+      </span>
+    </li>
+  );
+}
+
 function Ranking(props: { day: number; playerId: string; playerName: string }) {
-  const entries = createMemo(() => {
+  const ranking = createMemo(() => {
     props.playerName; // refetch after a rename
     return fetchLeaderboard(props.day, props.playerId);
   });
@@ -22,45 +59,26 @@ function Ranking(props: { day: number; playerId: string; playerName: string }) {
     <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar el ranking.</p>}>
       <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
         <Show
-          when={entries().length > 0}
+          when={ranking().top.length > 0}
           fallback={<p class="py-6 text-center text-muted">Nadie ha jugado el #{props.day} todavía.</p>}
         >
           <ol class="flex flex-col gap-1">
-            <For each={entries()} keyed={false}>
-              {(entry) => (
-                <li
-                  class={[
-                    'grid grid-cols-[2rem_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5',
-                    entry().you ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
-                  ]}
-                >
-                  <Show when={entry().rank <= 3} fallback={<span class="text-center text-muted">{entry().rank}</span>}>
-                    <span class="medal" data-rank={entry().rank}>
-                      {entry().rank}
-                    </span>
-                  </Show>
-                  <span class="flex min-w-0 items-baseline gap-1.5">
-                    <span class="truncate">
-                      {entry().name}
-                      <Show when={entry().you}>
-                        <span class="sr-only"> (tú)</span>
-                      </Show>
-                    </span>
-                    <Show when={entry().city}>
-                      {(city) => <span class="shrink-0 truncate text-xs text-muted">{city()}</span>}
-                    </Show>
-                  </span>
-                  <span class="flex items-center gap-0.5 text-xs text-accent">
-                    <FlameIcon size={12} />x{entry().bestCombo}
-                  </span>
-                  <span class="flex items-center justify-end gap-1 font-mono font-semibold tabular-nums">
-                    <PotIcon size={14} class="text-accent" />
-                    {entry().eaten}
-                  </span>
-                </li>
-              )}
+            <For each={ranking().top} keyed={false}>
+              {(entry) => <RankingRow entry={entry()} />}
             </For>
           </ol>
+          <Show when={ranking().you}>
+            {(you) => (
+              <div class="sticky -bottom-6 bg-surface pb-6 pt-1">
+                <p class="py-1 text-center text-xs text-muted" aria-hidden="true">
+                  ···
+                </p>
+                <ol>
+                  <RankingRow entry={you()} />
+                </ol>
+              </div>
+            )}
+          </Show>
         </Show>
       </Loading>
     </Errored>
