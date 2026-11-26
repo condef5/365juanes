@@ -12,7 +12,7 @@ To build a new component, also search `node_modules/@ui-sdk/solid/docs/core.md` 
 - `src/engine/` is the pure game: seeded daily puzzle, actions (place, chili, activate), matches, combos, items, scoring. The leaderboard server replays submitted moves through it, so scores can't be forged. Keep it free of DOM and Solid imports.
 - `worker/index.ts` is the leaderboard, a Cloudflare Worker on D1 (`wrangler.jsonc`, schema in `migrations/`, one row per attempt, ranking keeps each player's best of the day). Only `/api/*` runs the Worker; Workers Assets serves `dist/`. The Worker and engine must stay free of Bun and Node APIs.
 - Run `bun run db:migrate:local` once, then `bun run dev` (app on :5174) and `bun run dev:server` (`wrangler dev`, API on :8787; Vite proxies `/api` to it). `bun test src` runs the tests.
-- Deploy: `npx wrangler login`, `npx wrangler d1 create juanes` (put the id in `wrangler.jsonc`), `bun run db:migrate`, then `bun run deploy`.
+- Deploy: `npx wrangler login`, `npx wrangler d1 create juanes` (id already in `wrangler.jsonc`), `bun run db:migrate`, then `bun run deploy`. Production is https://365juanes.tingo.pe (custom domain in `wrangler.jsonc`; `.env.production` sets `VITE_SITE_URL`).
 - `scripts/render-brand-art.sh` regenerates the share image (`public/images/og.png`) and app icons from `scripts/brand-art.html` with headless Chrome. Set `VITE_SITE_URL` (see `.env`) before a production build so link previews get an absolute image URL.
 
 ## Design rules
