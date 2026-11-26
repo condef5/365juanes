@@ -15,7 +15,7 @@ function errorText(error: unknown) {
 }
 
 // Sets or changes the name shown in the ranking. With a name saved it collapses to "Juegas como X · Cambiar".
-export function NameForm(props: { name: string; hint: string; onSave: (name: string) => Promise<void> }) {
+export function NameForm(props: { name: string; hint: string; onSave: (name: string) => Promise<void>; compact?: boolean }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal(() => props.name);
   const [error, setError] = createSignal<string | null>(null);
@@ -49,12 +49,12 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
         </div>
       }
     >
-      <form class="flex flex-col gap-2" onSubmit={submit}>
+      <form class={props.compact ? "flex flex-col gap-1" : "flex flex-col gap-2"} onSubmit={submit}>
         <Field>
           <FieldLabel class="sr-only">Tu nombre en el ranking</FieldLabel>
           <div class="flex gap-2">
             <Input
-              class="h-11 flex-1"
+              class={props.compact ? 'h-9 flex-1 text-sm' : 'h-11 flex-1'}
               placeholder="Tu nombre"
               value={draft()}
               onValueChange={(value) => setDraft(value)}
@@ -62,12 +62,14 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
               maxlength={16}
               required
               autocomplete="nickname"
+              autocapitalize="words"
+              autofocus={false}
             />
-            <Button type="submit" class="push px-4 py-2 text-sm" disabled={saving()} ref={clicky()}>
+            <Button type="submit" class={props.compact ? 'push px-3 py-1.5 text-sm' : 'push px-4 py-2 text-sm'} disabled={saving()} ref={clicky()}>
               Guardar
             </Button>
           </div>
-          <FieldDescription class={error() ? 'text-danger' : 'text-muted'}>{error() ?? props.hint}</FieldDescription>
+          <FieldDescription class={[error() ? 'text-danger' : 'text-muted', props.compact ? 'text-xs' : '']}>{error() ?? props.hint}</FieldDescription>
         </Field>
       </form>
     </Show>

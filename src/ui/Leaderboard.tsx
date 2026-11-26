@@ -31,14 +31,14 @@ function Row(props: { rank: number; you: boolean; name: string; city: string | n
           {props.rank}
         </span>
       </Show>
-      <span class="flex min-w-0 items-baseline gap-1.5">
-        <span class="max-w-full shrink-0 truncate">
+      <span class="min-w-0">
+        <span class="block truncate">
           {props.name}
           <Show when={props.you}>
             <span class="sr-only"> (tú)</span>
           </Show>
         </span>
-        <Show when={props.city}>{(city) => <span class="min-w-0 truncate text-xs text-muted">{city()}</span>}</Show>
+        <Show when={props.city}>{(city) => <span class="block truncate text-xs text-muted">{city()}</span>}</Show>
       </span>
       {props.children}
     </li>
@@ -73,14 +73,13 @@ function PinnedBelow(props: { children: JSX.Element }) {
   );
 }
 
-function DayRanking(props: { today: number; playerId: string; playerName: string }) {
-  const [day, setDay] = createSignal(props.today);
+function DayRanking(props: { today: number; day: number; onDayChange: (day: number) => void; playerId: string; playerName: string }) {
   const [countdown, setCountdown] = createSignal(msUntilNextDay());
   const ranking = createMemo(() => {
     props.playerName; // refetch after a rename
-    return fetchLeaderboard(day(), props.playerId);
+    return fetchLeaderboard(props.day, props.playerId);
   });
-  const isToday = () => day() === props.today;
+  const isToday = () => props.day === props.today;
   const percent = createMemo(() => {
     const standing = ranking().standing;
     return standing ? betterThan(standing) : null;
@@ -98,15 +97,15 @@ function DayRanking(props: { today: number; playerId: string; playerName: string
           type="button"
           class="rounded-md p-1.5 text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
           aria-label="Día anterior"
-          disabled={day() <= 1}
-          onClick={() => setDay(day() - 1)}
+          disabled={props.day <= 1}
+          onClick={() => props.onDayChange(props.day - 1)}
         >
           <ChevronLeftIcon size={18} />
         </button>
         <p class="text-center text-sm">
-          <span class="font-mono font-semibold">Reto #{day()}</span>
+          <span class="font-mono font-semibold">Reto #{props.day}</span>
           <span class="text-muted">
-            {isToday() ? ' · cierra en ' : ` · ${dayLabel(day())} · final`}
+            {isToday() ? ' · cierra en ' : ` · ${dayLabel(props.day)} · final`}
             <Show when={isToday()}>
               <span class="font-mono tabular-nums">{formatCountdown(countdown())}</span>
             </Show>
@@ -117,7 +116,7 @@ function DayRanking(props: { today: number; playerId: string; playerName: string
           class="rounded-md p-1.5 text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
           aria-label="Día siguiente"
           disabled={isToday()}
-          onClick={() => setDay(day() + 1)}
+          onClick={() => props.onDayChange(props.day + 1)}
         >
           <ChevronRightIcon size={18} />
         </button>
@@ -139,7 +138,7 @@ function DayRanking(props: { today: number; playerId: string; playerName: string
             when={ranking().top.length > 0}
             fallback={
               <p class="py-6 text-center text-muted">
-                {isToday() ? `Nadie ha jugado el reto #${day()} todavía.` : `Nadie jugó el reto #${day()}.`}
+                {isToday() ? `Nadie ha jugado el reto #${props.day} todavía.` : `Nadie jugó el reto #${props.day}.`}
               </p>
             }
           >
@@ -225,23 +224,34 @@ export function StatsGrid(props: { history: History; today: number }) {
   ];
   return (
     <div class="flex flex-col gap-2">
-    <dl class="grid grid-cols-4 divide-x divide-line rounded-xl bg-surface py-3 text-center">
-      <For each={items()} keyed={(i) => i.label}>
-        {(item) => (
-          <div class="flex flex-col-reverse gap-0.5 px-1">
-            <dt class="text-xs leading-tight text-muted">{item().label}</dt>
-            <dd class="font-mono text-2xl font-semibold tabular-nums">{item().value}</dd>
+      <Show
+        when={stats().played > 0}
+        fallback={
+          <div class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-6 text-center">
+            <p class="font-semibold">Aún no tienes stats.</p>
+            <p class="text-sm text-muted">Juega un reto para ver tus marcas. Se guardan en este dispositivo.</p>
           </div>
-        )}
-      </For>
-    </dl>
-    <Show when={stats().bestDay}>
-      {(bestDay) => (
-        <p class="text-center text-sm text-muted">
-          Tu récord: <b class="font-mono text-ink">{stats().bestEaten}</b> juanes · reto #{bestDay()} ({dayLabel(bestDay())})
-        </p>
-      )}
-    </Show>
+        }
+      >
+        <dl class="grid grid-cols-4 divide-x divide-line rounded-xl bg-surface py-3 text-center">
+          <For each={items()} keyed={(i) => i.label}>
+            {(item) => (
+              <div class="flex flex-col-reverse gap-0.5 px-1">
+                <dt class="text-xs leading-tight text-muted whitespace-nowrap">{item().label}</dt>
+                <dd class="font-mono text-2xl font-semibold tabular-nums">{item().value}</dd>
+              </div>
+            )}
+          </For>
+        </dl>
+        <Show when={stats().bestDay}>
+          {(bestDay) => (
+            <p class="text-center text-sm text-muted">
+              Tu récord: <b class="font-mono text-ink">{stats().bestEaten}</b> juanes · reto #{bestDay()} ({dayLabel(bestDay())})
+            </p>
+          )}
+        </Show>
+        <p class="text-center text-xs text-muted">Se guardan en este dispositivo.</p>
+      </Show>
     </div>
   );
 }
@@ -255,28 +265,35 @@ export function Leaderboard(props: {
   onSaveName: (name: string) => Promise<void>;
   history: History;
 }) {
+  const [day, setDay] = createSignal(props.day);
+  // Reopening the dialog (or rolling over at midnight) returns the daily tab to today.
+  const viewed = createMemo(() => (props.open ? day() : props.day));
   return (
-    <Dialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
+    <Dialog open={props.open} onOpenChange={(open) => {
+      if (open) setDay(props.day);
+      props.onOpenChange(open);
+    }}>
       <DialogBackdrop />
-      <DialogContent>
-        <div class="flex flex-col gap-4">
+      <DialogContent initialFocus="content">
+        <div class="flex flex-col gap-3">
           <DialogTitle class="flex items-center gap-2 text-lg font-bold">
             <TrophyIcon class="text-accent" /> Ranking
           </DialogTitle>
           <NameForm
             name={props.playerName}
-            hint="Tus intentos terminados entran al ranking con este nombre."
+            hint="Con este nombre entras al ranking."
+            compact
             onSave={props.onSaveName}
           />
           <Tabs defaultValue="today">
             <TabsList aria-label="Rankings">
-              <TabsTab value="today">Hoy</TabsTab>
+              <TabsTab value="today">{viewed() === props.day ? 'Hoy' : `Reto #${viewed()}`}</TabsTab>
               <TabsTab value="hall">Olla vacía</TabsTab>
               <TabsTab value="stats">Tus stats</TabsTab>
             </TabsList>
             <TabsPanel value="today" class="pt-3">
               <Show when={props.open}>
-                <DayRanking today={props.day} playerId={props.playerId} playerName={props.playerName} />
+                <DayRanking today={props.day} day={day()} onDayChange={setDay} playerId={props.playerId} playerName={props.playerName} />
               </Show>
             </TabsPanel>
             <TabsPanel value="hall" class="pt-3">
