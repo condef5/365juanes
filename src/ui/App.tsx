@@ -19,6 +19,7 @@ import { Results } from './Results';
 import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
 import { Tutorial, type TutorialMode } from './Tutorial';
 import { copyText } from './copy';
+import { retryAttemptsCopy } from './format';
 import { Player, type PlayerIntent } from './Player';
 
 // Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
@@ -362,7 +363,7 @@ export function App() {
               </p>
               <Show when={game.summary().canRetry}>
                 <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={retry}>
-                  <RotateIcon size={18} /> Intentar de nuevo ({game.summary().attempt + 1})
+                  <RotateIcon size={18} /> {retryAttemptsCopy(game.summary().attemptsLeft)}
                 </button>
               </Show>
               <Show when={game.summary().attemptsOver && !game.summary().dayOver}>

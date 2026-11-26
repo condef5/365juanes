@@ -64,7 +64,21 @@ export function nextAttemptsCopy(ms: number, kind: CountdownKind): string {
   return `${lead} ${when}`;
 }
 
-/** "1 disponible" / "3 disponibles" */
-export function disponiblesLabel(n: number): string {
-  return n === 1 ? '1 disponible' : `${n} disponibles`;
+/** Remaining tries, including the board in play or the one you can start now. */
+export function intentosLabel(left: number): string {
+  return left === 1 ? 'Intento' : 'Intentos';
+}
+
+/** Subline under the remaining count. "Sin intentos" when there are none left. */
+export function intentosSubline(left: number): string {
+  if (left <= 0) return 'Sin intentos';
+  if (left === 1) return 'te queda este';
+  return 'te quedan hoy';
+}
+
+/** "Intentar de nuevo (te quedan 2)" — `left` already includes the next board. */
+export function retryAttemptsCopy(left: number): string {
+  if (left <= 0) return 'Intentar de nuevo';
+  if (left === 1) return 'Intentar de nuevo (te queda 1)';
+  return `Intentar de nuevo (te quedan ${left})`;
 }

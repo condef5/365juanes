@@ -7,7 +7,9 @@ import {
   nextAttemptsWaiting,
   ollasVaciadas,
   windowCountdownParts,
-  disponiblesLabel,
+  intentosLabel,
+  intentosSubline,
+  retryAttemptsCopy,
 } from './format';
 
 test('ollasVaciadas uses the singular and the plural', () => {
@@ -56,8 +58,17 @@ test('nextAttemptsLabel and nextAttemptsWaiting stay in sentence case', () => {
   );
 });
 
-test('disponiblesLabel uses the singular and the plural', () => {
-  expect(disponiblesLabel(1)).toBe('1 disponible');
-  expect(disponiblesLabel(0)).toBe('0 disponibles');
-  expect(disponiblesLabel(4)).toBe('4 disponibles');
+test('intentosLabel and intentosSubline describe remaining tries, including the current board', () => {
+  expect(intentosLabel(3)).toBe('Intentos');
+  expect(intentosSubline(3)).toBe('te quedan hoy');
+  expect(intentosLabel(1)).toBe('Intento');
+  expect(intentosSubline(1)).toBe('te queda este');
+  expect(intentosLabel(0)).toBe('Intentos');
+  expect(intentosSubline(0)).toBe('Sin intentos');
+});
+
+test('retryAttemptsCopy names how many tries are left, including the next board', () => {
+  expect(retryAttemptsCopy(3)).toBe('Intentar de nuevo (te quedan 3)');
+  expect(retryAttemptsCopy(1)).toBe('Intentar de nuevo (te queda 1)');
+  expect(retryAttemptsCopy(0)).toBe('Intentar de nuevo');
 });

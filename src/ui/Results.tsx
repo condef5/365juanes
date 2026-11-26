@@ -15,7 +15,7 @@ import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
-import { formatCountdown, nextAttemptsWaiting } from './format';
+import { formatCountdown, nextAttemptsWaiting, retryAttemptsCopy } from './format';
 import { AttemptsCountdown } from './Hud';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
@@ -101,9 +101,7 @@ export function Results(props: {
         <div class="flex flex-col gap-5">
           <header class="flex flex-col items-center gap-1 px-10 pt-1 text-center">
             <p class="text-xs font-medium uppercase tracking-wide text-muted">
-              {props.summary.dayOver
-                ? `365 juanes #${props.day}`
-                : `Intento ${props.summary.attempt}`}
+              365 juanes #{props.day}
             </p>
             <DialogTitle class="text-2xl font-semibold leading-tight">
               {hero().status === 'complete'
@@ -171,7 +169,7 @@ export function Results(props: {
                 <div class="flex flex-col gap-2">
                   <Show when={props.summary.canRetry}>
                     <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onRetry()}>
-                      <RotateIcon size={18} /> Intentar de nuevo
+                      <RotateIcon size={18} /> {retryAttemptsCopy(props.summary.attemptsLeft)}
                     </Button>
                   </Show>
                   <Show when={props.summary.attemptsOver && !props.summary.dayOver}>

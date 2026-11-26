@@ -4,7 +4,7 @@ import { type CountdownKind, msUntilNextWindow } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
 import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
-import { disponiblesLabel, nextAttemptsCopy, nextAttemptsLabel, windowCountdownParts } from './format';
+import { intentosLabel, intentosSubline, nextAttemptsCopy, nextAttemptsLabel, windowCountdownParts } from './format';
 import { Piece } from './Piece';
 
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
@@ -79,15 +79,13 @@ export function Hud(props: { game: DailyGame }) {
   return (
     <div class="flex w-full flex-col gap-1.5">
       <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
-      <Stat label="Intento">
+      <Stat label={intentosLabel(game.summary().attemptsLeft)}>
         <span class="flex flex-col gap-0.5">
           <span class="font-mono text-lg font-semibold leading-none tabular-nums">
-            {game.summary().attemptsOver && game.summary().usedCount === 0 ? '—' : game.summary().attempt}
+            {game.summary().attemptsLeft === 0 ? '—' : game.summary().attemptsLeft}
           </span>
           <span class="text-[11px] font-semibold leading-none text-muted">
-            {game.summary().attemptsOver && game.summary().usedCount === 0
-              ? 'Sin intentos'
-              : disponiblesLabel(game.summary().attemptsLeft)}
+            {intentosSubline(game.summary().attemptsLeft)}
           </span>
         </span>
       </Stat>
