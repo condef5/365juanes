@@ -153,10 +153,10 @@ export function App() {
         <Tray game={game} />
       </Show>
       <div class="board-area" data-aside={tetris ? '' : undefined}>
-        <Board game={game} />
         <Show when={tetris}>
           <AyudasColumn game={game} />
         </Show>
+        <Board game={game} />
       </div>
 
       <Show

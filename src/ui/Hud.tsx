@@ -141,7 +141,7 @@ export const dockLayout = (): DockLayout => {
 export function Tray(props: { game: DailyGame }) {
   const game = props.game;
   return (
-    <div class="flex h-[84px] w-full shrink-0 items-stretch justify-center gap-2 pr-16">
+    <div class="flex h-[84px] w-full shrink-0 items-stretch justify-center gap-2 pl-16">
       <CurrentPlatos game={game} class="w-36" size={{ horizontal: '48px', vertical: '28px' }} />
       <Upcoming game={game} class="w-20" size="22px" />
     </div>
