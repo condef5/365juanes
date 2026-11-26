@@ -15,7 +15,7 @@ import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
-import { formatCountdown, nextAttemptsCopy } from './format';
+import { formatCountdown, nextAttemptsWaiting } from './format';
 import { AttemptsCountdown } from './Hud';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
@@ -119,7 +119,7 @@ export function Results(props: {
                 ? attemptsLeftText(props.summary.windowLeft)
                 : props.summary.dayOver && !props.summary.windowOver
                   ? 'Vuelve mañana por otra olla.'
-                  : `${nextAttemptsCopy(countdown(), props.summary.lastWindow).charAt(0).toUpperCase()}${nextAttemptsCopy(countdown(), props.summary.lastWindow).slice(1)}.`}
+                  : nextAttemptsWaiting(props.summary.lastWindow)}
             </DialogDescription>
           </header>
 
@@ -270,7 +270,7 @@ export function Results(props: {
 
             <footer class="border-t border-line pt-4 text-center text-xs text-muted">
               Próximo reto en{' '}
-              <span class="font-mono font-semibold tabular-nums text-ink">{formatCountdown(dayCountdown())}</span>
+              <span class="day-countdown text-ink">{formatCountdown(dayCountdown())}</span>
             </footer>
           </Show>
         </div>

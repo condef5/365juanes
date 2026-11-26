@@ -108,7 +108,7 @@ function DayRanking(props: { today: number; day: number; onDayChange: (day: numb
           <span class="text-muted">
             {isToday() ? ' · cierra en ' : ` · ${dayLabel(props.day)} · final`}
             <Show when={isToday()}>
-              <span class="font-mono tabular-nums">{formatCountdown(countdown())}</span>
+              <span class="day-countdown">{formatCountdown(countdown())}</span>
             </Show>
           </span>
         </p>

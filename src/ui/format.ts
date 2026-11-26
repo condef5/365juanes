@@ -19,18 +19,40 @@ export function hallCheer(times: number): string {
   return times === 1 ? '¡Estás en el salón! Vas 1 olla.' : `¡Estás en el salón! Vas ${times} ollas.`;
 }
 
-/** "3 h 12 min 05 s" / "12 min 05 s" / "45 s" */
-export function formatWindowCountdown(ms: number): string {
+export type WindowCountdownParts = {
+  hours: string;
+  minutes: string;
+  seconds: string;
+};
+
+/** Always two digits per unit so the clock keeps a stable width as time ticks down. */
+export function windowCountdownParts(ms: number): WindowCountdownParts {
   const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = String(total % 60).padStart(2, '0');
-  if (hours > 0) return `${hours} h ${String(minutes).padStart(2, '0')} min ${seconds} s`;
-  if (minutes > 0) return `${minutes} min ${seconds} s`;
-  return `${total % 60} s`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    hours: pad(Math.floor(total / 3600)),
+    minutes: pad(Math.floor((total % 3600) / 60)),
+    seconds: pad(total % 60),
+  };
+}
+
+/** "03 h 12 min 05 s" — hours stay on screen even at 00, so the string never shrinks. */
+export function formatWindowCountdown(ms: number): string {
+  const { hours, minutes, seconds } = windowCountdownParts(ms);
+  return `${hours} h ${minutes} min ${seconds} s`;
+}
+
+export function nextAttemptsLabel(lastWindow: boolean): string {
+  return lastWindow ? 'La olla vuelve a hervir en' : 'Se cocinan más intentos en';
+}
+
+/** Static header line; the live clock lives in AttemptsCountdown so this text does not jitter. */
+export function nextAttemptsWaiting(lastWindow: boolean): string {
+  return lastWindow ? 'La olla vuelve a hervir mañana.' : 'Se cocinan más intentos en el próximo turno.';
 }
 
 export function nextAttemptsCopy(ms: number, lastWindow: boolean): string {
   const when = formatWindowCountdown(ms);
-  return lastWindow ? `la próxima olla abre en ${when}` : `nuevos intentos en ${when}`;
+  const lead = lastWindow ? 'la olla vuelve a hervir en' : 'se cocinan más intentos en';
+  return `${lead} ${when}`;
 }

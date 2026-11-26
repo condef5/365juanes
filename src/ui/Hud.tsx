@@ -5,7 +5,7 @@ import { msUntilNextWindow, windowIndex } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
 import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
-import { nextAttemptsCopy } from './format';
+import { nextAttemptsCopy, nextAttemptsLabel, windowCountdownParts } from './format';
 import { Piece } from './Piece';
 
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
@@ -17,6 +17,15 @@ function Stat(props: { label: string; children: JSX.Element; hot?: boolean; clas
       <span class="text-xs font-medium uppercase leading-none tracking-wide text-muted">{props.label}</span>
       {props.children}
     </div>
+  );
+}
+
+function CountdownUnit(props: { value: string; unit: string; pulse?: boolean }) {
+  return (
+    <span class="attempts-unit">
+      <span class={props.pulse ? 'attempts-digits attempts-digits-tick' : 'attempts-digits'}>{props.value}</span>
+      <span class="attempts-suffix">{props.unit}</span>
+    </span>
   );
 }
 
@@ -32,11 +41,29 @@ export function AttemptsCountdown(props: { reloadWhen?: boolean; class?: string;
     }, 1000);
     return () => clearInterval(id);
   });
-  const copy = () => nextAttemptsCopy(msUntilNextWindow(now()), windowIndex(now()) === 2);
+  const lastWindow = () => windowIndex(now()) === 2;
+  const remaining = () => msUntilNextWindow(now());
+  const parts = () => windowCountdownParts(remaining());
+  const announced = () => nextAttemptsCopy(remaining(), lastWindow());
+  const label = () => {
+    const text = nextAttemptsLabel(lastWindow());
+    if (!props.capitalize) return text.charAt(0).toLowerCase() + text.slice(1);
+    return text;
+  };
   return (
-    <p class={['text-center text-xs leading-none text-muted', props.class]} aria-live="polite">
-      {props.capitalize ? copy().charAt(0).toUpperCase() + copy().slice(1) : copy()}
-    </p>
+    <div class={['attempts-countdown', props.class]} role="status" aria-live="polite" aria-label={announced()}>
+      <span class="attempts-lead">
+        <span class="attempts-pot">
+          <PotIcon size={14} />
+        </span>
+        <span class="attempts-label">{label()}</span>
+      </span>
+      <span class="attempts-clock" aria-hidden="true">
+        <CountdownUnit value={parts().hours} unit="h" />
+        <CountdownUnit value={parts().minutes} unit="min" />
+        <CountdownUnit value={parts().seconds} unit="s" pulse />
+      </span>
+    </div>
   );
 }
 

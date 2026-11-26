@@ -602,3 +602,121 @@ body {
     filter: none;
   }
 }
+
+
+/* Next-attempts clock: fixed-width digit slots so the chip does not jitter as seconds tick. */
+.attempts-countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem 0.55rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0.28rem 0.6rem 0.28rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 38%, var(--color-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  color: var(--color-muted);
+  text-align: center;
+  line-height: 1;
+}
+
+.attempts-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.attempts-pot {
+  display: grid;
+  place-items: center;
+  color: var(--color-accent);
+  animation: pot-steam 2.2s ease-in-out infinite;
+}
+
+.attempts-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.attempts-clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.attempts-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.16rem;
+}
+
+.attempts-digits {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: content-box;
+  width: 2ch;
+  padding: 0.12rem 0.28rem;
+  border-radius: 0.3rem;
+  background: var(--color-raised);
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.28);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+}
+
+.attempts-digits-tick {
+  animation: attempts-tick 1s ease-in-out infinite;
+}
+
+.attempts-suffix {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.day-countdown {
+  display: inline-block;
+  min-width: 8ch;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@keyframes pot-steam {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translateY(-1.5px);
+    opacity: 1;
+  }
+}
+
+@keyframes attempts-tick {
+  0%,
+  100% {
+    color: var(--color-ink);
+    background: var(--color-raised);
+  }
+  50% {
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 22%, var(--color-raised));
+  }
+}
