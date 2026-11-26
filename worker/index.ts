@@ -3,59 +3,21 @@ import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
 import type { HallEntry, HallResponse, LeaderboardEntry, LeaderboardResponse, Standing, SubmitResponse } from '../src/leaderboard-types';
-import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey } from '../src/names';
+import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey, RELEASED_NAME } from '../src/names';
+import {
+  HALL,
+  INSERT_ATTEMPT,
+  LAST_ATTEMPT,
+  RELEASE_PLAYER,
+  STANDING,
+  TOP,
+  VIEWER_STANDING,
+  splitTop,
+  type Listed,
+} from './ranking';
 
 // DEV comes from .dev.vars, which only `wrangler dev` reads, so production never has it.
 type Env = { DB: D1Database; DEV?: string };
-
-const BEST_PER_PLAYER = `
-  WITH ranked AS (
-    SELECT player_id, eaten, best_combo, status, created_at, city,
-           ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY eaten DESC, best_combo DESC, created_at) AS pick,
-           COUNT(*) OVER (PARTITION BY player_id) AS attempts
-    FROM attempts WHERE day = ?1
-  ),
-  best AS (
-    SELECT *, RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank FROM ranked WHERE pick = 1
-  )`;
-
-const TOP_SIZE = 50;
-
-// The top of the list plus the viewer's own row (?2), so a player below the top still sees their place.
-const TOP = `${BEST_PER_PLAYER},
-  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY rank, created_at) AS position FROM best)
-  SELECT p.name, l.city, l.eaten, l.best_combo AS bestCombo, l.status, l.attempts, l.rank, l.position,
-         l.player_id = ?2 AS you
-  FROM listed l JOIN players p ON p.player_id = l.player_id
-  WHERE l.position <= ${TOP_SIZE} OR l.player_id = ?2
-  ORDER BY l.position`;
-
-const VIEWER_STANDING = `${BEST_PER_PLAYER}
-  SELECT rank, (SELECT COUNT(*) FROM best) AS total, (SELECT COUNT(*) FROM best worse WHERE worse.rank > me.rank) AS below
-  FROM best me WHERE player_id = ?2`;
-
-// Everyone who emptied the olla, most times first, ties going to whoever did it first; plus the viewer's row.
-const HALL = `
-  WITH emptied AS (
-    SELECT player_id, COUNT(DISTINCT day) AS times, MIN(day) AS first_day, MIN(created_at) AS first_at,
-           MAX(city) AS city
-    FROM attempts WHERE status = 'complete' GROUP BY player_id
-  ),
-  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY times DESC, first_at) AS position FROM emptied)
-  SELECT l.position AS rank, p.name, l.city, l.times, l.first_day AS firstDay, l.position, l.player_id = ?1 AS you
-  FROM listed l JOIN players p ON p.player_id = l.player_id
-  WHERE l.position <= ${TOP_SIZE} OR l.player_id = ?1
-  ORDER BY l.position`;
-
-// Highest attempt number already saved, so attempts must arrive in order: 1, then 2, then 3.
-const LAST_ATTEMPT = 'SELECT COALESCE(MAX(attempt), 0) AS last FROM attempts WHERE player_id = ? AND day = ?';
-
-const STANDING = `${BEST_PER_PLAYER}
-  SELECT eaten, attempts, rank, (SELECT COUNT(*) FROM best) AS total FROM best WHERE player_id = ?2`;
-
-// INSERT OR IGNORE makes a resent attempt (say, after a timeout) a no-op instead of a second attempt.
-const INSERT_ATTEMPT = `INSERT OR IGNORE INTO attempts
-  (player_id, day, attempt, eaten, best_combo, status, city, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
 
 // Cloudflare geolocates every request by IP; only the city name is kept.
 const cityOf = (request: Request) =>
@@ -111,17 +73,6 @@ async function leaderboard(env: Env, request: Request, day: number) {
   return json({ top, you, standing: (standing!.results?.[0] as Standing | undefined) ?? null } satisfies LeaderboardResponse);
 }
 
-type Listed = { you: number; position: number };
-
-// Rows come back as the top plus, maybe, the viewer below it; SQLite booleans arrive as 0/1.
-function splitTop<T extends Listed>(rows: T[]) {
-  const entries = rows.map(({ position, ...row }) => ({ position, entry: { ...row, you: row.you === 1 } }));
-  return {
-    top: entries.filter((e) => e.position <= TOP_SIZE).map((e) => e.entry),
-    you: entries.find((e) => e.position > TOP_SIZE)?.entry ?? null,
-  };
-}
-
 async function hall(env: Env, request: Request) {
   const me = new URL(request.url).searchParams.get('me') ?? '';
   const { results } = await env.DB.prepare(HALL).bind(me).all<Omit<HallEntry, 'you'> & Listed>();
@@ -134,7 +85,7 @@ const claimError = (claim: Exclude<Claim, 'ok'>) =>
   claim === 'taken' ? json({ error: 'name taken' }, 409) : json({ error: 'name not allowed' }, 422);
 
 // Gives the player this name if nobody active holds it. A holder idle for NAME_RELEASE_MS loses it: their
-// key is parked as "released:<id>" so the unique index stops blocking, and they're asked for a new name next time.
+// key is parked as "released:<id>" and their public name becomes "Jugador retirado", and they're asked for a new name next time.
 async function claimName(env: Env, playerId: string, name: string): Promise<Claim> {
   if (!isAllowedName(name)) return 'blocked';
   const key = nameKey(name);
@@ -144,9 +95,7 @@ async function claimName(env: Env, playerId: string, name: string): Promise<Clai
     .first<{ playerId: string; lastSeen: number }>();
   if (holder && holder.playerId !== playerId) {
     if (holder.lastSeen > now - NAME_RELEASE_MS) return 'taken';
-    await env.DB.prepare("UPDATE players SET name_key = 'released:' || player_id WHERE player_id = ?")
-      .bind(holder.playerId)
-      .run();
+    await env.DB.prepare(RELEASE_PLAYER).bind(RELEASED_NAME, holder.playerId).run();
   }
   try {
     await env.DB.prepare(

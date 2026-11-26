@@ -1,0 +1,130 @@
+import { Database } from 'bun:sqlite';
+import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { RELEASED_NAME } from '../src/names';
+import { HALL, RELEASE_PLAYER, TOP, TOP_SIZE, splitTop, type Listed } from '../worker/ranking';
+
+const schema = readFileSync(join(dirname(import.meta.path), '../migrations/0001_init.sql'), 'utf8');
+
+function open() {
+  const db = new Database(':memory:');
+  db.exec(schema);
+  return db;
+}
+
+function addPlayer(db: Database, id: string, name: string, lastSeen = 1) {
+  db.run('INSERT INTO players (player_id, name, name_key, last_seen) VALUES (?, ?, ?, ?)', [
+    id,
+    name,
+    name.toLowerCase().replace(/[^a-z0-9]/g, ''),
+    lastSeen,
+  ]);
+}
+
+function addAttempt(
+  db: Database,
+  id: string,
+  day: number,
+  eaten: number,
+  combo: number,
+  status: 'complete' | 'blocked',
+  city: string | null,
+  createdAt: number,
+  attempt = 1,
+) {
+  db.run(
+    `INSERT INTO attempts (player_id, day, attempt, eaten, best_combo, status, city, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, day, attempt, eaten, combo, status, city, createdAt],
+  );
+}
+
+test('hall city is the most recent complete attempt, not the lexicographic MAX', () => {
+  const db = open();
+  addPlayer(db, 'p1', 'Ana');
+  addAttempt(db, 'p1', 1, 365, 4, 'complete', 'Trujillo', 100);
+  addAttempt(db, 'p1', 2, 365, 5, 'complete', 'Lima', 200);
+  const row = db.query(HALL).get('') as { city: string; times: number; firstDay: number };
+  expect(row.times).toBe(2);
+  expect(row.firstDay).toBe(1);
+  expect(row.city).toBe('Lima');
+  db.close();
+});
+
+test('releasing a name anonymizes it and drops the player from the hall', () => {
+  const db = open();
+  addPlayer(db, 'old', 'Ana');
+  addAttempt(db, 'old', 1, 365, 8, 'complete', 'Lima', 100);
+  addAttempt(db, 'old', 2, 365, 8, 'complete', 'Cusco', 200);
+  db.run(RELEASE_PLAYER, [RELEASED_NAME, 'old']);
+  addPlayer(db, 'new', 'Ana');
+  addAttempt(db, 'new', 3, 365, 3, 'complete', 'Arequipa', 300);
+
+  const released = db.query('SELECT name, name_key FROM players WHERE player_id = ?').get('old') as {
+    name: string;
+    name_key: string;
+  };
+  expect(released.name).toBe(RELEASED_NAME);
+  expect(released.name_key).toBe('released:old');
+
+  const hall = db.query(HALL).all('') as { name: string; times: number; rank: number }[];
+  expect(hall.map((r) => r.name)).toEqual(['Ana']);
+  expect(hall[0]!.times).toBe(1);
+  expect(hall.some((r) => r.name === RELEASED_NAME)).toBe(false);
+  db.close();
+});
+
+test('daily top includes every player tied at the rank of position 50', () => {
+  const db = open();
+  // 48 unique better scores, then a 6-way tie that straddles position 50, then a worse player.
+  for (let i = 1; i <= 48; i++) {
+    addPlayer(db, `a${i}`, `Ace ${i}`);
+    addAttempt(db, `a${i}`, 1, 300 - i, 5, 'blocked', 'Lima', i);
+  }
+  for (let i = 1; i <= 6; i++) {
+    addPlayer(db, `t${i}`, `Tie ${i}`);
+    addAttempt(db, `t${i}`, 1, 100, 2, 'blocked', 'Lima', 100 + i);
+  }
+  addPlayer(db, 'z', 'Last');
+  addAttempt(db, 'z', 1, 10, 1, 'blocked', 'Lima', 200);
+
+  const rows = db.query(TOP).all(1, 'z') as (Listed & { name: string; rank: number })[];
+  const { top, you } = splitTop(rows);
+  expect(top.length).toBe(54); // 48 unique + 6 tied at the cutoff
+  expect(top.filter((e) => e.name.startsWith('Tie ')).length).toBe(6);
+  expect(top.every((e) => e.name !== 'Last')).toBe(true);
+  expect(you?.name).toBe('Last');
+  expect(new Set(top.filter((e) => e.name.startsWith('Tie ')).map((e) => e.rank)).size).toBe(1);
+  db.close();
+});
+
+test('splitTop keeps a cutoff tie in top when there are fewer than 50 rows above it', () => {
+  const rows: Listed[] = [
+    { you: 0, position: 48, rank: 48 },
+    { you: 0, position: 49, rank: 49 },
+    { you: 0, position: 50, rank: 50 },
+    { you: 0, position: 51, rank: 50 },
+    { you: 0, position: 52, rank: 50 },
+    { you: 1, position: 80, rank: 80 },
+  ];
+  const { top, you } = splitTop(rows);
+  expect(top.map((e) => e.rank)).toEqual([48, 49, 50, 50, 50]);
+  expect(you?.rank).toBe(80);
+  expect(you?.you).toBe(true);
+});
+
+test('splitTop puts everyone in top when the board is smaller than 50', () => {
+  const rows: Listed[] = [
+    { you: 1, position: 1, rank: 1 },
+    { you: 0, position: 2, rank: 2 },
+  ];
+  const { top, you } = splitTop(rows);
+  expect(top).toHaveLength(2);
+  expect(you).toBeNull();
+  expect(top[0]!.you).toBe(true);
+});
+
+test('TOP_SIZE stays at 50', () => {
+  expect(TOP_SIZE).toBe(50);
+});

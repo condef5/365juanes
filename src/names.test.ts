@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanName, isAllowedName, nameKey } from './names';
+import { cleanName, isAllowedName, nameKey, RELEASED_NAME } from './names';
 
 describe('nameKey', () => {
   test('ignores case, accents, spaces and punctuation', () => {
@@ -40,3 +40,8 @@ describe('isAllowedName', () => {
     expect(isAllowedName('Frank TGM')).toBe(true);
   });
 });
+
+  test('reserves the anonymized name used after a 30-day release', () => {
+    expect(isAllowedName(RELEASED_NAME)).toBe(false);
+    expect(isAllowedName('jugador-retirado')).toBe(false);
+  });

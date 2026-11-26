@@ -6,6 +6,9 @@ export const NAME_MAX = 16;
 // A taken name frees up when its holder hasn't played for this long.
 export const NAME_RELEASE_MS = 30 * 86_400_000;
 
+/** Public name left on a player after their handle is released for someone else. */
+export const RELEASED_NAME = 'Jugador retirado';
+
 // Whole words that can't appear in a name. Matching words, not substrings, keeps "computadora" valid.
 const BLOCKED_WORDS = new Set([
   'puta', 'puto', 'putas', 'putos', 'mierda', 'verga', 'pinga', 'chucha', 'concha', 'cabron', 'cabrona',
@@ -34,5 +37,6 @@ export function isAllowedName(name: string): boolean {
   const words = fold(name).split(/[^a-z0-9]+/).filter(Boolean);
   if (words.some((word) => BLOCKED_WORDS.has(word))) return false;
   const joined = nameKey(name);
+  if (joined === nameKey(RELEASED_NAME)) return false;
   return !BLOCKED_JOINED.some((insult) => joined.includes(insult));
 }
