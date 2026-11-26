@@ -1,4 +1,4 @@
-import { Toast, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
+import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
 import { AttemptOrderError, NameError, saveName as claimName, submitScore } from '../api';
 import { cleanName, isAllowedName } from '../names';
@@ -7,7 +7,7 @@ import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
-import { HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
+import { CloseIcon, HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
 import { type DayResult, storage } from '../storage';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
@@ -281,9 +281,12 @@ export function App() {
       )}
       <ToastRegion side="top" align="center">
         {() => (
-          <Toast>
+          <Toast class="pr-10">
             <ToastTitle />
             <ToastDescription />
+            <ToastClose aria-label="Cerrar aviso" class="absolute top-1.5 right-1.5 rounded-md p-2 text-muted hover:bg-raised hover:text-ink">
+              <CloseIcon size={16} />
+            </ToastClose>
           </Toast>
         )}
       </ToastRegion>
