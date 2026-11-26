@@ -23,5 +23,5 @@ test('summarizes the best attempt with juanes eaten, combo, chilis and attempts 
 
 test('celebrates an empty pot', () => {
   const best = { ...initialState(), remaining: 0, status: 'complete' as const };
-  expect(shareText(4, best, 1, 'u')).toContain('¡olla vacía!');
+  expect(shareText(4, best, 1, 'u')).toContain('¡Olla vacía!');
 });

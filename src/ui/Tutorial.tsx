@@ -46,8 +46,8 @@ const steps: Step[] = [
     title: `La olla de ${POT_SIZE}`,
     body: () => (
       <>
-        Hoy hay {POT_SIZE} juanes en la olla y todos reciben los mismos platos. Cada comida que eliminas del
-        mesa es un juane menos. ¡Intenta vaciarla!
+        Hoy hay {POT_SIZE} juanes en la olla. Todos los jugadores reciben los mismos platos. Cada plato que
+        eliminas de la mesa es un juane menos. ¡Intenta vaciarla!
       </>
     ),
     visual: () => (
@@ -115,7 +115,7 @@ const steps: Step[] = [
     body: () => (
       <>
         Están abajo, junto a tus platos. <b>Charapita</b> ({STARTING_KIT.chili}): tócalo y luego toca la mesa para
-        quemar un área de 3x3 y hacer espacio. <b>Giro</b> ({STARTING_KIT.rotate}): durante {ITEM_TURNS} turnos
+        quemar un área de 3×3 y hacer espacio. <b>Giro</b> ({STARTING_KIT.rotate}): durante {ITEM_TURNS} turnos
         puedes girar tus platos tocándolos.
       </>
     ),

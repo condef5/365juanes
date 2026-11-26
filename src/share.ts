@@ -11,7 +11,7 @@ export function potBar(ate: number): string {
 export function shareText(day: number, best: GameState, attemptsUsed: number, url: string): string {
   const ate = eaten(best);
   const chilis = best.turns.filter((t) => t.kind === 'chili').length;
-  const headline = best.status === 'complete' ? '¡olla vacía! 🏆' : `🫔 ${ate}/${POT_SIZE}`;
+  const headline = best.status === 'complete' ? '¡Olla vacía! 🏆' : `🫔 ${ate}/${POT_SIZE}`;
   return [
     `365 juanes #${day} · ${headline}`,
     potBar(ate),

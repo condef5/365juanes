@@ -166,7 +166,9 @@ export function App() {
       chili: 'una charapita',
       rotate: `un giro ×${ITEM_TURNS}`,
     };
-    toast(`¡Combo! Ganaste ${names[item]}`, { description: 'La encuentras abajo, en tus ayudas.' });
+    const where =
+      item === 'chili' ? 'La encuentras abajo, en tus ayudas.' : 'Lo encuentras abajo, en tus ayudas.';
+    toast(`¡Combo! Ganaste ${names[item]}`, { description: where });
   }
 
   async function share() {
