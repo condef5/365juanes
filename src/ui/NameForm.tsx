@@ -75,11 +75,6 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
           <FieldDescription class={[error() ? 'text-danger' : 'text-muted', props.compact ? 'text-xs' : '']}>{error() ?? props.hint}</FieldDescription>
         </Field>
       </form>
-      <Show when={props.onEnterCode && !props.name}>
-        <button type="button" class="text-sm font-semibold text-accent" onClick={() => props.onEnterCode?.()}>
-          Ya tengo un nombre
-        </button>
-      </Show>
       <Show when={props.onEnterCode && taken()}>
         <button type="button" class="text-sm font-semibold text-accent" onClick={() => props.onEnterCode?.()}>
           ¿Es tuyo? Ingresa tu código

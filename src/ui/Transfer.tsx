@@ -1,5 +1,4 @@
 import { Button } from '@ui-sdk/solid/button';
-import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/solid/dialog';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/solid/field';
 import { Input } from '@ui-sdk/solid/input';
 import { createMemo, createSignal, onSettled, Show } from 'solid-js';
@@ -9,7 +8,7 @@ import { clicky } from '../sound';
 import { normalizeCode, transferUrl } from '../transfer';
 import { copyText } from './copy';
 
-function transferErrorText(error: unknown) {
+export function transferErrorText(error: unknown) {
   if (error instanceof TransferError) {
     if (error.reason === 'expired') return 'Ese código ya venció. Genera uno nuevo en el otro dispositivo.';
     if (error.reason === 'locked') return 'Demasiados intentos. Espera un rato y vuelve a probar.';
@@ -47,7 +46,6 @@ function minutesLeft(expiresAt: number, now: number) {
 
 export function DeviceTransfer(props: { playerId: string; onCopied?: (kind: 'code' | 'link') => void }) {
   const [issued, setIssued] = createSignal<{ code: string; expiresAt: number } | null>(readCached(props.playerId));
-  const [open, setOpen] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [now, setNow] = createSignal(Date.now());
@@ -55,6 +53,7 @@ export function DeviceTransfer(props: { playerId: string; onCopied?: (kind: 'cod
   const qr = createMemo(() => (link() ? qrSvg(link()) : ''));
 
   onSettled(() => {
+    void create(false);
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   });
@@ -88,57 +87,42 @@ export function DeviceTransfer(props: { playerId: string; onCopied?: (kind: 'cod
   }
 
   return (
-    <div class="rounded-xl bg-surface px-4 py-3">
-      <button
-        type="button"
-        class="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-ink"
-        onClick={() => {
-          const next = !open();
-          setOpen(next);
-          if (next) void create(false);
-        }}
-      >
-        Juega en otro dispositivo
-        <span class="text-muted">{open() ? '–' : '+'}</span>
-      </button>
-      <Show when={open()}>
-        <div class="mt-2 flex flex-col gap-2">
-          <p class="text-xs text-muted">Genera un código. Dura 15 minutos y sirve una sola vez.</p>
-          <Show when={issued()} fallback={<p class="text-sm text-muted">{busy() ? 'Creando tu código…' : (error() ?? '')}</p>}>
-            {(code) => (
-              <>
-                <p class="text-center font-mono text-2xl font-semibold tracking-[0.2em] text-ink">{code().code}</p>
-                <p class="text-center text-xs text-muted">
-                  Expira en {minutesLeft(code().expiresAt, now())} min
-                </p>
-                <Show when={qr()}>
-                  <div class="mx-auto w-36 overflow-hidden rounded-lg bg-white p-1" innerHTML={qr()} />
-                </Show>
-                <p class="break-all text-center text-[11px] leading-snug text-muted">{link()}</p>
-                <div class="flex gap-2">
-                  <Button type="button" class="push flex-1 py-1.5 text-sm" ref={clicky()} onClick={() => copy('code')}>
-                    Copiar código
-                  </Button>
-                  <Button type="button" class="push flex-1 py-1.5 text-sm" ref={clicky()} onClick={() => copy('link')}>
-                    Copiar enlace
-                  </Button>
-                </div>
-                <button
-                  type="button"
-                  class="text-center text-xs font-semibold text-accent"
-                  disabled={busy()}
-                  onClick={() => void create(true)}
-                >
-                  Generar otro código
-                </button>
-                <p class="text-center text-[11px] text-muted">El código anterior deja de servir.</p>
-              </>
-            )}
-          </Show>
-          <Show when={error() && issued()}>
-            <p class="text-xs text-danger">{error()}</p>
-          </Show>
-        </div>
+    <div class="flex flex-col gap-2 rounded-xl bg-surface px-4 py-3">
+      <h3 class="text-sm font-semibold text-ink">Juega en otro dispositivo</h3>
+      <p class="text-xs text-muted">Genera un código. Dura 15 minutos y sirve una sola vez.</p>
+      <Show when={issued()} fallback={<p class="text-sm text-muted">{busy() ? 'Creando tu código…' : (error() ?? '')}</p>}>
+        {(code) => (
+          <>
+            <p class="text-center font-mono text-xl font-semibold tracking-[0.18em] text-ink">{code().code}</p>
+            <p class="text-center text-xs text-muted">
+              Expira en {minutesLeft(code().expiresAt, now())} min
+            </p>
+            <Show when={qr()}>
+              <div class="mx-auto w-28 overflow-hidden rounded-lg bg-white p-1" innerHTML={qr()} />
+            </Show>
+            <p class="break-all text-center text-[11px] leading-snug text-muted">{link()}</p>
+            <div class="flex gap-2">
+              <Button type="button" class="push flex-1 py-1.5 text-sm" ref={clicky()} onClick={() => copy('code')}>
+                Copiar código
+              </Button>
+              <Button type="button" class="push flex-1 py-1.5 text-sm" ref={clicky()} onClick={() => copy('link')}>
+                Copiar enlace
+              </Button>
+            </div>
+            <button
+              type="button"
+              class="text-center text-xs font-semibold text-accent"
+              disabled={busy()}
+              onClick={() => void create(true)}
+            >
+              Generar otro código
+            </button>
+            <p class="text-center text-[11px] text-muted">El código anterior deja de servir.</p>
+          </>
+        )}
+      </Show>
+      <Show when={error() && issued()}>
+        <p class="text-xs text-danger">{error()}</p>
       </Show>
     </div>
   );
@@ -182,6 +166,7 @@ export function RedeemForm(props: { onRedeemed: (result: TransferRedeem) => Prom
             autocapitalize="characters"
             autocomplete="off"
             spellcheck={false}
+            autofocus={false}
             required
           />
           <Button type="submit" class="push px-3 py-1.5 text-sm" disabled={saving()} ref={clicky()}>
@@ -198,56 +183,5 @@ export function RedeemForm(props: { onRedeemed: (result: TransferRedeem) => Prom
         </button>
       </Show>
     </form>
-  );
-}
-
-export function TransferConfirm(props: {
-  code: string;
-  open: boolean;
-  onConfirm: () => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [error, setError] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-
-  async function confirm() {
-    setSaving(true);
-    setError(null);
-    try {
-      await props.onConfirm();
-    } catch (failure) {
-      setError(transferErrorText(failure));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(open) => {
-        if (!open) props.onCancel();
-      }}
-    >
-      <DialogBackdrop />
-      <DialogContent initialFocus="content">
-        <div class="flex flex-col gap-3">
-          <DialogTitle class="text-lg font-bold">¿Seguir en este dispositivo?</DialogTitle>
-          <p class="text-sm text-muted">
-            Vas a jugar con el mismo nombre y con los intentos de hoy de tu otro dispositivo.
-          </p>
-          <p class="text-center font-mono text-xl font-semibold tracking-[0.2em]">{props.code}</p>
-          <Show when={error()}>
-            <p class="text-sm text-danger">{error()}</p>
-          </Show>
-          <Button class="push w-full py-2" data-tone="accent" disabled={saving()} ref={clicky()} onClick={() => void confirm()}>
-            Sí, continuar
-          </Button>
-          <button type="button" class="text-sm font-semibold text-muted" onClick={() => props.onCancel()}>
-            Ahora no
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

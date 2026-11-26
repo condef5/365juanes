@@ -8,7 +8,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from 'solid-js';
-import { fetchHall, fetchLeaderboard, fetchStats, type PlayerStats, type TransferRedeem } from '../api';
+import { fetchHall, fetchLeaderboard, fetchStats, type PlayerStats } from '../api';
 import { dayLabel, msUntilNextDay } from '../engine/day';
 import { POT_SIZE } from '../engine/game';
 import type { HallEntry, LeaderboardEntry } from '../leaderboard-types';
@@ -17,8 +17,7 @@ import { betterThan, formatCountdown, hallCheer, ollasVaciadas } from './format'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
 import { type History, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
-import { DeviceTransfer, RedeemForm } from './Transfer';
-import { toast } from '@ui-sdk/solid/toast';
+import { PlayerChip, type PlayerIntent } from './Player';
 
 function Row(props: { rank: number; you: boolean; name: string; city: string | null; children: JSX.Element }) {
   return (
@@ -336,11 +335,10 @@ export function Leaderboard(props: {
   playerId: string;
   playerName: string;
   onSaveName: (name: string) => Promise<void>;
-  onAdoptIdentity: (result: TransferRedeem) => Promise<void> | void;
+  onOpenPlayer: (intent?: PlayerIntent) => void;
   history: History;
 }) {
   const [day, setDay] = createSignal(props.day);
-  const [enterCode, setEnterCode] = createSignal(false);
   // Reopening the dialog (or rolling over at midnight) returns the daily tab to today.
   const viewed = createMemo(() => (props.open ? day() : props.day));
   return (
@@ -354,31 +352,28 @@ export function Leaderboard(props: {
           <DialogTitle class="flex items-center gap-2 text-lg font-bold">
             <TrophyIcon class="text-accent" /> Ranking
           </DialogTitle>
-          <NameForm
-            name={props.playerName}
-            hint="Con este nombre entras al ranking."
-            compact
-            onSave={props.onSaveName}
-            onEnterCode={() => setEnterCode(true)}
-          />
-          <Show when={enterCode() && !props.playerName}>
-            <RedeemForm
-              onRedeemed={async (result) => {
-                await props.onAdoptIdentity(result);
-                setEnterCode(false);
-              }}
-              onCancel={() => setEnterCode(false)}
-            />
-          </Show>
-          <Show when={props.playerName}>
-            <DeviceTransfer
-              playerId={props.playerId}
-              onCopied={(kind) =>
-                toast(kind === 'code' ? 'Código copiado' : 'Enlace copiado', {
-                  description: kind === 'code' ? 'Ábrelo en tu otro dispositivo.' : 'Pégalo en el otro teléfono.',
-                })
-              }
-            />
+          <Show
+            when={props.playerName}
+            fallback={
+              <div class="flex flex-col gap-1.5">
+                <NameForm
+                  name=""
+                  hint="Con este nombre entras al ranking."
+                  compact
+                  onSave={props.onSaveName}
+                  onEnterCode={() => props.onOpenPlayer('redeem')}
+                />
+                <button
+                  type="button"
+                  class="self-start text-xs font-semibold text-accent"
+                  onClick={() => props.onOpenPlayer('redeem')}
+                >
+                  ¿Juegas en otro dispositivo?
+                </button>
+              </div>
+            }
+          >
+            <PlayerChip name={props.playerName} onClick={() => props.onOpenPlayer('home')} />
           </Show>
           <Tabs defaultValue="today">
             <TabsList aria-label="Rankings">

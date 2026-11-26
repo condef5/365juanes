@@ -7,7 +7,7 @@ import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
-import { CloseIcon, HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
+import { CloseIcon, HelpIcon, PlayerIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
 import { type DayResult, storage } from '../storage';
 import { normalizeCode } from '../transfer';
 import { Board } from './Board';
@@ -17,7 +17,7 @@ import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
 import { copyText } from './copy';
-import { TransferConfirm } from './Transfer';
+import { Player, type PlayerIntent } from './Player';
 
 // Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
 const DevPanel = import.meta.env.DEV ? lazy(() => import('./DevPanel'), { export: 'DevPanel' }) : null;
@@ -33,6 +33,8 @@ export function App() {
   const [tutorialOpen, setTutorialOpen] = createSignal(!storage.tutorialSeen() && !pendingTransfer);
   const [resultsOpen, setResultsOpen] = createSignal(false);
   const [rankingOpen, setRankingOpen] = createSignal(false);
+  const [playerOpen, setPlayerOpen] = createSignal(!!pendingTransfer);
+  const [playerIntent, setPlayerIntent] = createSignal<PlayerIntent>('home');
   const [muted, setMutedSignal] = createSignal(storage.muted());
   const [transferPrompt, setTransferPrompt] = createSignal<string | null>(pendingTransfer);
 
@@ -57,6 +59,13 @@ export function App() {
   function setName(name: string) {
     setPlayerName(name);
     storage.setPlayerName(name);
+  }
+
+  function openPlayer(intent: PlayerIntent = 'home') {
+    setPlayerIntent(intent);
+    setRankingOpen(false);
+    setResultsOpen(false);
+    setPlayerOpen(true);
   }
 
   function clearTransferQuery() {
@@ -203,16 +212,28 @@ export function App() {
     <>
     <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
       <header class="flex w-full items-center justify-between">
-        <button
-          type="button"
-          class="push"
-          data-shape="round"
-          aria-label="Cómo jugar"
-          ref={clicky()}
-          onClick={() => setTutorialOpen(true)}
-        >
-          <HelpIcon />
-        </button>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="push"
+            data-shape="round"
+            aria-label="Cómo jugar"
+            ref={clicky()}
+            onClick={() => setTutorialOpen(true)}
+          >
+            <HelpIcon />
+          </button>
+          <button
+            type="button"
+            class={['push', playerName() ? 'text-accent' : '']}
+            data-shape="round"
+            aria-label="Tu jugador"
+            ref={clicky()}
+            onClick={() => openPlayer('home')}
+          >
+            <PlayerIcon />
+          </button>
+        </div>
         <h1 class="font-mono text-xl font-semibold tracking-tight">
           365 juanes <span class="text-accent">#{day}</span>
         </h1>
@@ -290,14 +311,20 @@ export function App() {
         playerId={playerId()}
         playerName={playerName()}
         onSaveName={saveName}
-        onAdoptIdentity={adoptIdentity}
+        onOpenPlayer={openPlayer}
         history={history()}
       />
-      <TransferConfirm
-        open={!!transferPrompt()}
-        code={transferPrompt() ?? ''}
-        onConfirm={confirmTransfer}
-        onCancel={() => {
+      <Player
+        open={playerOpen()}
+        intent={playerIntent()}
+        onOpenChange={setPlayerOpen}
+        playerId={playerId()}
+        playerName={playerName()}
+        onSaveName={saveName}
+        onAdoptIdentity={adoptIdentity}
+        confirmCode={transferPrompt()}
+        onConfirmTransfer={confirmTransfer}
+        onCancelConfirm={() => {
           setTransferPrompt(null);
           clearTransferQuery();
         }}
@@ -313,7 +340,7 @@ export function App() {
           playerId={playerId()}
           playerName={playerName()}
           onSaveName={saveName}
-          onAdoptIdentity={adoptIdentity}
+          onOpenPlayer={openPlayer}
           onRetry={retry}
           onShare={share}
           onShowRanking={() => {

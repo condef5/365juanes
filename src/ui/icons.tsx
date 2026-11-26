@@ -30,6 +30,13 @@ export const HelpIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const PlayerIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5.5 19.5a6.5 5 0 0 1 13 0" />
+  </Icon>
+);
+
 export const TrophyIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" />

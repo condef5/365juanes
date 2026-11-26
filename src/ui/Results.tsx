@@ -17,8 +17,7 @@ import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
 import { formatCountdown } from './format';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
-import { RedeemForm } from './Transfer';
-import type { TransferRedeem } from '../api';
+import { PlayerChip, type PlayerIntent } from './Player';
 
 function attemptsLeftText(left: number) {
   return left === 1
@@ -40,13 +39,12 @@ export function Results(props: {
   playerId: string;
   playerName: string;
   onSaveName: (name: string) => Promise<void>;
-  onAdoptIdentity: (result: TransferRedeem) => Promise<void> | void;
+  onOpenPlayer: (intent?: PlayerIntent) => void;
   onRetry: () => void;
   onShare: () => void;
   onShowRanking: () => void;
 }) {
   const [countdown, setCountdown] = createSignal(msUntilNextDay());
-  const [enterCode, setEnterCode] = createSignal(false);
 
   const latest = createMemo(() => props.summary.finished.at(-1) ?? props.summary.current);
   const hero = createMemo(() => (props.summary.dayOver ? (props.summary.best ?? latest()) : latest()));
@@ -204,20 +202,27 @@ export function Results(props: {
                   </div>
                 }
               >
-                <NameForm
-                  name={props.playerName}
-                  hint="Cuenta tu mejor intento del día."
-                  onSave={props.onSaveName}
-                  onEnterCode={() => setEnterCode(true)}
-                />
-                <Show when={enterCode() && !props.playerName}>
-                  <RedeemForm
-                    onRedeemed={async (result) => {
-                      await props.onAdoptIdentity(result);
-                      setEnterCode(false);
-                    }}
-                    onCancel={() => setEnterCode(false)}
-                  />
+                <Show
+                  when={props.playerName}
+                  fallback={
+                    <div class="flex flex-col gap-1.5">
+                      <NameForm
+                        name=""
+                        hint="Cuenta tu mejor intento del día."
+                        onSave={props.onSaveName}
+                        onEnterCode={() => props.onOpenPlayer('redeem')}
+                      />
+                      <button
+                        type="button"
+                        class="self-start text-sm font-semibold text-accent"
+                        onClick={() => props.onOpenPlayer('redeem')}
+                      >
+                        ¿Juegas en otro dispositivo?
+                      </button>
+                    </div>
+                  }
+                >
+                  <PlayerChip name={props.playerName} onClick={() => props.onOpenPlayer('home')} />
                 </Show>
               </Show>
             </section>
