@@ -271,7 +271,7 @@ export function App() {
         />
       </Show>
     </main>
-      <ToastRegion>
+      <ToastRegion side="top" align="center">
         {() => (
           <Toast>
             <ToastTitle />

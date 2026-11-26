@@ -52,9 +52,10 @@ const isPlayerId = (id: unknown): id is string => typeof id === 'string' && /^[\
 
 function parseAction(raw: unknown): Action | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { type, cell, orientation, item } = raw as Record<string, unknown>;
+  const { type, cell, orientation, item, swapped } = raw as Record<string, unknown>;
   if (type === 'place' && isCell(cell) && (orientation === 'horizontal' || orientation === 'vertical')) {
-    return { type, cell, orientation };
+    if (swapped !== undefined && typeof swapped !== 'boolean') return null;
+    return swapped ? { type, cell, orientation, swapped } : { type, cell, orientation };
   }
   if (type === 'chili' && isCell(cell)) return { type, cell };
   if (type === 'activate' && item === 'rotate') return { type, item };

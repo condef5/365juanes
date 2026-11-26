@@ -19,6 +19,7 @@ import {
   puzzleFor,
   replay,
   STARTING_KIT,
+  turnedPlacement,
 } from './game';
 
 const at = (row: number, col: number) => row * BOARD_SIZE + col;
@@ -142,6 +143,25 @@ describe('items', () => {
 
   test('a chili on an empty area is rejected and not spent', () => {
     expect(applyAction(initialState(), puzzleOf(piece(0, 1)), { type: 'chili', cell: 0 })).toBeNull();
+  });
+
+  test('four Giro taps go through every turn and back', () => {
+    expect([0, 1, 2, 3, 4].map((t) => turnedPlacement('horizontal', t))).toEqual([
+      { orientation: 'horizontal', swapped: false },
+      { orientation: 'vertical', swapped: false },
+      { orientation: 'horizontal', swapped: true },
+      { orientation: 'vertical', swapped: true },
+      { orientation: 'horizontal', swapped: false },
+    ]);
+    expect(turnedPlacement('vertical', 1)).toEqual({ orientation: 'horizontal', swapped: true });
+  });
+
+  test('a swapped piece lands in reverse order, only with the Giro', () => {
+    const puzzle = puzzleOf(piece(0, 1), piece(0, 1));
+    const swap: Action = { type: 'place', cell: at(0, 0), orientation: 'horizontal', swapped: true };
+    expect(applyAction(initialState(), puzzle, swap)).toBeNull();
+    const turned = applyAction(applyAction(initialState(), puzzle, { type: 'activate', item: 'rotate' })!, puzzle, swap)!;
+    expect([turned.board[at(0, 0)], turned.board[at(0, 1)]]).toEqual([1, 0]);
   });
 
   test('rotate lasts five placements', () => {

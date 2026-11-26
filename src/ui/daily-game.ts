@@ -9,9 +9,11 @@ import {
   type Item,
   ITEM_TURNS,
   type Orientation,
+  orderedFigures,
   pieceFits,
   puzzleFor,
   type Turn,
+  turnedPlacement,
 } from '../engine/game';
 import { click, comboChime, play } from '../sound';
 import { storage } from '../storage';
@@ -29,7 +31,8 @@ export function createDailyGame(
 ) {
   const puzzle = puzzleFor(day);
   const [dayPlay, setDayPlay] = createSignal<DayPlay>(restorePlay(day));
-  const [chosenOrientation, setChosenOrientation] = createSignal<Orientation | null>(null);
+  // Quarter turns the player added with the Giro, starting from how the piece was dealt.
+  const [quarterTurns, setQuarterTurns] = createSignal(0);
   const [chiliArmed, setChiliArmed] = createSignal(false);
   const [clearing, setClearing] = createSignal<Turn | null>(null);
   const [rejected, setRejected] = createSignal<readonly number[]>([]);
@@ -47,11 +50,14 @@ export function createDailyGame(
   const state = createMemo(() => summary().current);
   const board = createMemo(() => clearing()?.boardBeforeClear ?? state().board);
   const canRotate = createMemo(() => state().rotateTurns > 0);
-  const orientation = createMemo<Orientation>(() => {
-    const dealt = dealtOrientation(state(), puzzle);
-    return canRotate() ? (chosenOrientation() ?? dealt) : dealt;
+  const placement = createMemo(() =>
+    turnedPlacement(dealtOrientation(state(), puzzle), canRotate() ? quarterTurns() : 0),
+  );
+  const orientation = createMemo<Orientation>(() => placement().orientation);
+  const currentPiece = createMemo(() => {
+    const figures = puzzle.pieces[state().pieceIndex]?.figures;
+    return figures ? orderedFigures(figures, placement().swapped) : null;
   });
-  const currentPiece = createMemo(() => puzzle.pieces[state().pieceIndex]?.figures ?? null);
   const eatenNow = createMemo(() => eaten(state()));
   const finished = createMemo(() => state().status !== 'playing' && clearing() === null);
   const busy = () => clearing() !== null || state().status !== 'playing';
@@ -94,7 +100,7 @@ export function createDailyGame(
   function newAttempt() {
     if (!summary().canRetry) return;
     click('soundOn');
-    setChosenOrientation(null);
+    setQuarterTurns(0);
     setChiliArmed(false);
     savePlay([...dayPlay(), []]);
   }
@@ -108,7 +114,7 @@ export function createDailyGame(
       return;
     }
     click('rotate');
-    setChosenOrientation(orientation() === 'horizontal' ? 'vertical' : 'horizontal');
+    setQuarterTurns((turns) => (turns + 1) % 4);
   }
 
   function activate(item: 'rotate') {
@@ -146,9 +152,10 @@ export function createDailyGame(
       return;
     }
 
-    const next = commit({ type: 'place', cell, orientation: orientation() });
+    const { orientation: placed, swapped } = placement();
+    const next = commit({ type: 'place', cell, orientation: placed, ...(swapped ? { swapped } : {}) });
     if (!next) return reject([cell]);
-    setChosenOrientation(null);
+    setQuarterTurns(0);
     click('place', 'release');
     const turn = next.turns.at(-1)!;
     if (turn.kind === 'place' && turn.cleared.length > 0) {

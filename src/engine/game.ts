@@ -19,7 +19,8 @@ export type Inventory = Readonly<Record<Item, number>>;
 export const STARTING_KIT: Inventory = { chili: 2, rotate: 1 };
 
 export type Action =
-  | { readonly type: 'place'; readonly cell: number; readonly orientation: Orientation }
+  // `swapped` puts the second dish first: the 180° and 270° turns. Only allowed while the Giro is active.
+  | { readonly type: 'place'; readonly cell: number; readonly orientation: Orientation; readonly swapped?: boolean }
   | { readonly type: 'chili'; readonly cell: number }
   | { readonly type: 'activate'; readonly item: 'rotate' };
 
@@ -124,6 +125,16 @@ export function dealtOrientation(state: GameState, puzzle: Puzzle): Orientation 
   return fitsSomewhere(state.board, preferred) ? preferred : flip(preferred);
 }
 
+// A Giro turns the piece a quarter clockwise each tap: [a b] → a over b → [b a] → b over a → back to the start.
+export function turnedPlacement(dealt: Orientation, quarterTurns: number): { orientation: Orientation; swapped: boolean } {
+  const index = ((dealt === 'horizontal' ? 0 : 1) + quarterTurns) % 4;
+  return { orientation: index % 2 === 0 ? 'horizontal' : 'vertical', swapped: index >= 2 };
+}
+
+export function orderedFigures(figures: readonly [Figure, Figure], swapped: boolean): readonly [Figure, Figure] {
+  return swapped ? [figures[1], figures[0]] : figures;
+}
+
 export function chiliArea(cell: number): number[] {
   const row = Math.floor(cell / BOARD_SIZE);
   const col = cell % BOARD_SIZE;
@@ -170,16 +181,23 @@ function settle(state: GameState, puzzle: Puzzle): GameState {
   return { ...state, status: stuck && state.inventory.chili === 0 ? 'blocked' : 'playing' };
 }
 
-function place(state: GameState, puzzle: Puzzle, cell: number, orientation: Orientation): GameState | null {
+function place(
+  state: GameState,
+  puzzle: Puzzle,
+  cell: number,
+  orientation: Orientation,
+  swapped: boolean,
+): GameState | null {
   const piece = puzzle.pieces[state.pieceIndex];
   if (!piece) return null;
-  if (state.rotateTurns === 0 && orientation !== dealtOrientation(state, puzzle)) return null;
+  if (state.rotateTurns === 0 && (swapped || orientation !== dealtOrientation(state, puzzle))) return null;
   const cells = placementCells(cell, orientation);
   if (!cells || state.board[cells[0]] !== null || state.board[cells[1]] !== null) return null;
 
+  const figures = orderedFigures(piece.figures, swapped);
   const boardBeforeClear = [...state.board];
-  boardBeforeClear[cells[0]] = piece.figures[0];
-  boardBeforeClear[cells[1]] = piece.figures[1];
+  boardBeforeClear[cells[0]] = figures[0];
+  boardBeforeClear[cells[1]] = figures[1];
 
   const { cells: cleared, lines } = findMatches(boardBeforeClear);
   const board = [...boardBeforeClear];
@@ -231,7 +249,7 @@ export function applyAction(state: GameState, puzzle: Puzzle, action: Action): G
   if (state.status !== 'playing') return null;
   const next =
     action.type === 'place'
-      ? place(state, puzzle, action.cell, action.orientation)
+      ? place(state, puzzle, action.cell, action.orientation, action.swapped === true)
       : action.type === 'chili'
         ? burn(state, action.cell)
         : activate(state, action.item);
