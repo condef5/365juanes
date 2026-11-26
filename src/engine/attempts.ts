@@ -8,15 +8,30 @@ export function isBetter(a: GameState, b: GameState): boolean {
   return eaten(a) !== eaten(b) ? eaten(a) > eaten(b) : a.bestCombo > b.bestCombo;
 }
 
-export function summarize(puzzle: Puzzle, play: DayPlay) {
+export type PlayLimits = { reserved?: number; alreadyComplete?: boolean };
+
+export function summarize(puzzle: Puzzle, play: DayPlay, limits: PlayLimits = {}) {
+  const reserved = limits.reserved ?? 0;
   const states = play.map((actions) => replay(puzzle, actions) ?? initialState());
   const finished = states.filter((s) => s.status !== 'playing');
   const best = finished.reduce<GameState | null>((top, s) => (top === null || isBetter(s, top) ? s : top), null);
   const current = states.at(-1) ?? initialState();
-  const potEmptied = finished.some((s) => s.status === 'complete');
-  const dayOver = potEmptied || (finished.length === ATTEMPTS_PER_DAY);
+  const potEmptied = limits.alreadyComplete || finished.some((s) => s.status === 'complete');
+  const used = finished.length + reserved;
+  const reservedOver = play.length === 0 && (reserved >= ATTEMPTS_PER_DAY || !!limits.alreadyComplete);
+  const dayOver = potEmptied || used >= ATTEMPTS_PER_DAY;
   const canRetry = !dayOver && current.status !== 'playing' && play.length > 0;
-  return { states, finished, best, current, attempt: Math.max(play.length, 1), dayOver, canRetry };
+  return {
+    states,
+    finished,
+    best,
+    current,
+    attempt: Math.max(play.length + reserved, 1),
+    dayOver,
+    canRetry,
+    reserved,
+    reservedOver,
+  };
 }
 
 export function isValidPlay(puzzle: Puzzle, play: DayPlay): boolean {

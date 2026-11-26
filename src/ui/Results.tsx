@@ -17,6 +17,8 @@ import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
 import { formatCountdown } from './format';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
+import { RedeemForm } from './Transfer';
+import type { TransferRedeem } from '../api';
 
 function attemptsLeftText(left: number) {
   return left === 1
@@ -35,17 +37,20 @@ export function Results(props: {
   summary: ReturnType<typeof summarize>;
   result: DayResult | undefined;
   history: History;
+  playerId: string;
   playerName: string;
   onSaveName: (name: string) => Promise<void>;
+  onAdoptIdentity: (result: TransferRedeem) => Promise<void> | void;
   onRetry: () => void;
   onShare: () => void;
   onShowRanking: () => void;
 }) {
   const [countdown, setCountdown] = createSignal(msUntilNextDay());
+  const [enterCode, setEnterCode] = createSignal(false);
 
   const latest = createMemo(() => props.summary.finished.at(-1) ?? props.summary.current);
   const hero = createMemo(() => (props.summary.dayOver ? (props.summary.best ?? latest()) : latest()));
-  const heroEaten = createMemo(() => eaten(hero()));
+  const heroEaten = createMemo(() => (props.summary.reservedOver ? (props.result?.eaten ?? 0) : eaten(hero())));
   const isNewBest = createMemo(
     () => props.summary.finished.length > 1 && !props.summary.dayOver && props.summary.best === latest(),
   );
@@ -180,7 +185,7 @@ export function Results(props: {
 
             <section class="flex flex-col gap-2">
               <SectionLabel>Tus estadísticas</SectionLabel>
-              <StatsGrid history={props.history} today={props.day} />
+              <StatsGrid history={props.history} today={props.day} playerId={props.playerId} named={!!props.playerName} />
             </section>
 
             <section class="flex flex-col gap-2">
@@ -203,7 +208,17 @@ export function Results(props: {
                   name={props.playerName}
                   hint="Cuenta tu mejor intento del día."
                   onSave={props.onSaveName}
+                  onEnterCode={() => setEnterCode(true)}
                 />
+                <Show when={enterCode() && !props.playerName}>
+                  <RedeemForm
+                    onRedeemed={async (result) => {
+                      await props.onAdoptIdentity(result);
+                      setEnterCode(false);
+                    }}
+                    onCancel={() => setEnterCode(false)}
+                  />
+                </Show>
               </Show>
             </section>
 

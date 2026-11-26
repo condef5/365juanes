@@ -34,3 +34,20 @@ test('rejects stored play with too many attempts or an unfinished earlier attemp
   expect(isValidPlay(puzzle, [[h(at(0, 0))], clearsNothing])).toBe(false);
   expect(isValidPlay(puzzle, [clearsNothing, clearsNothing, clearsNothing, clearsNothing])).toBe(false);
 });
+
+test('counts attempts already used on another device against the daily limit', () => {
+  const empty = summarize(puzzle, [], { reserved: 2 });
+  expect(empty.dayOver).toBe(false);
+  expect(empty.canRetry).toBe(false);
+  expect(empty.attempt).toBe(2);
+  expect(empty.reservedOver).toBe(false);
+
+  const usedUp = summarize(puzzle, [], { reserved: 3 });
+  expect(usedUp.dayOver).toBe(true);
+  expect(usedUp.canRetry).toBe(false);
+  expect(usedUp.reservedOver).toBe(true);
+
+  const emptied = summarize(puzzle, [], { reserved: 1, alreadyComplete: true });
+  expect(emptied.dayOver).toBe(true);
+  expect(emptied.reservedOver).toBe(true);
+});

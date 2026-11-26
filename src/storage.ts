@@ -37,6 +37,15 @@ export type DayResult = {
 
 export type History = Record<number, DayResult>;
 
+export type TodaySnapshot = {
+  day: number;
+  attempts: number;
+  eaten: number;
+  bestCombo: number;
+  status: Exclude<Status, 'playing'> | null;
+};
+
+
 const count = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
@@ -67,8 +76,11 @@ export const storage = {
     write('player-id', id);
     return id;
   },
+  setPlayerId: (id: string) => write('player-id', id),
   playerName: () => read<string>('player-name', ''),
   setPlayerName: (name: string) => write('player-name', name),
+  serverToday: () => read<TodaySnapshot | null>('server-today', null),
+  setServerToday: (snap: TodaySnapshot | null) => write('server-today', snap),
   play: (day: number) => read<DayPlay>(`play:${day}`, []),
   setPlay: (day: number, play: DayPlay) => write(`play:${day}`, play),
   history: () => parseHistory(read<unknown>('history', {})),

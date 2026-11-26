@@ -15,21 +15,24 @@ function errorText(error: unknown) {
 }
 
 // Sets or changes the name shown in the ranking. With a name saved it collapses to "Juegas como X · Cambiar".
-export function NameForm(props: { name: string; hint: string; onSave: (name: string) => Promise<void>; compact?: boolean }) {
+export function NameForm(props: { name: string; hint: string; onSave: (name: string) => Promise<void>; compact?: boolean; onEnterCode?: () => void }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal(() => props.name);
   const [error, setError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
+  const [taken, setTaken] = createSignal(false);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     setError(null);
+    setTaken(false);
     setSaving(true);
     try {
       await props.onSave(draft());
       setEditing(false);
     } catch (failure) {
       setError(errorText(failure));
+      setTaken(failure instanceof NameError && failure.reason === 'taken');
     } finally {
       setSaving(false);
     }
@@ -72,6 +75,16 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
           <FieldDescription class={[error() ? 'text-danger' : 'text-muted', props.compact ? 'text-xs' : '']}>{error() ?? props.hint}</FieldDescription>
         </Field>
       </form>
+      <Show when={props.onEnterCode && !props.name}>
+        <button type="button" class="text-sm font-semibold text-accent" onClick={() => props.onEnterCode?.()}>
+          Ya tengo un nombre
+        </button>
+      </Show>
+      <Show when={props.onEnterCode && taken()}>
+        <button type="button" class="text-sm font-semibold text-accent" onClick={() => props.onEnterCode?.()}>
+          ¿Es tuyo? Ingresa tu código
+        </button>
+      </Show>
     </Show>
   );
 }

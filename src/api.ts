@@ -1,5 +1,7 @@
 import type { Action } from './engine/game';
 import type { HallResponse, LeaderboardResponse, SubmitResponse } from './leaderboard-types';
+import type { History, TodaySnapshot } from './storage';
+import type { Stats } from './storage';
 
 /** The server refused the ranking name: another active player holds it, or it isn't allowed. */
 export class NameError extends Error {
@@ -59,4 +61,52 @@ export async function saveName(playerId: string, name: string): Promise<void> {
     body: JSON.stringify({ playerId, name }),
   });
   if (!response.ok) throw await apiErrorFrom(response);
+}
+
+export class TransferError extends Error {
+  constructor(readonly reason: 'invalid' | 'expired' | 'locked' | 'offline') {
+    super(`transfer ${reason}`);
+  }
+}
+
+export type TransferIssue = { code: string; expiresAt: number };
+export type TransferRedeem = {
+  playerId: string;
+  name: string;
+  today: TodaySnapshot;
+  history: History;
+};
+export type PlayerStats = Stats & { today: TodaySnapshot; history: History };
+
+async function transferErrorFrom(response: Response): Promise<Error> {
+  if (response.status === 429) return new TransferError('locked');
+  if (response.status === 410) return new TransferError('expired');
+  if (response.status === 404 || response.status === 400) return new TransferError('invalid');
+  return new Error(`${response.url} ${response.status}`);
+}
+
+export async function issueTransfer(playerId: string): Promise<TransferIssue> {
+  const response = await fetch('/api/transfer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playerId }),
+  });
+  if (!response.ok) throw await transferErrorFrom(response);
+  return response.json();
+}
+
+export async function redeemTransfer(code: string): Promise<TransferRedeem> {
+  const response = await fetch('/api/transfer/redeem', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+  if (!response.ok) throw await transferErrorFrom(response);
+  return response.json();
+}
+
+export async function fetchStats(playerId: string): Promise<PlayerStats> {
+  const response = await fetch(`/api/stats?me=${encodeURIComponent(playerId)}`);
+  if (!response.ok) throw new Error(`stats ${response.status}`);
+  return response.json();
 }

@@ -1,6 +1,6 @@
 import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
-import { AttemptOrderError, NameError, saveName as claimName, submitScore } from '../api';
+import { AttemptOrderError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
 import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
@@ -9,59 +9,44 @@ import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
 import { CloseIcon, HelpIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
 import { type DayResult, storage } from '../storage';
+import { normalizeCode } from '../transfer';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
 import { Dock, Hint, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
+import { copyText } from './copy';
+import { TransferConfirm } from './Transfer';
 
 // Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
 const DevPanel = import.meta.env.DEV ? lazy(() => import('./DevPanel'), { export: 'DevPanel' }) : null;
 
-// navigator.share and navigator.clipboard only exist on https; the textarea fallback also works on plain http.
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
-    // Inside an open dialog, its focus trap would block selecting a textarea placed outside it.
-    (document.activeElement?.closest('[role=dialog]') ?? document.body).append(area);
-    area.select();
-    area.setSelectionRange(0, text.length);
-    const copied = document.execCommand('copy');
-    area.remove();
-    return copied;
-  }
-}
-
 export function App() {
   const day = dayNumber();
   const game = createDailyGame(day, { onAttemptEnd: endAttempt, onReward: announceReward });
-  const playerId = storage.playerId();
+  const [playerId, setPlayerId] = createSignal(storage.playerId());
+  const pendingTransfer = normalizeCode(new URL(location.href).searchParams.get('transfer') ?? '');
 
   const [history, setHistory] = createSignal(storage.history());
   const [playerName, setPlayerName] = createSignal(storage.playerName());
-  const [tutorialOpen, setTutorialOpen] = createSignal(!storage.tutorialSeen());
+  const [tutorialOpen, setTutorialOpen] = createSignal(!storage.tutorialSeen() && !pendingTransfer);
   const [resultsOpen, setResultsOpen] = createSignal(false);
   const [rankingOpen, setRankingOpen] = createSignal(false);
   const [muted, setMutedSignal] = createSignal(storage.muted());
+  const [transferPrompt, setTransferPrompt] = createSignal<string | null>(pendingTransfer);
 
   function saveResult(patch: Partial<DayResult>) {
-    const { best, finished } = summarize(game.puzzle, storage.play(day));
-    if (!best) return;
+    const { best, finished, reserved } = summarize(game.puzzle, storage.play(day), { reserved: game.summary().reserved });
+    if (!best && !game.summary().reservedOver) return;
     const previous = history()[day];
     const result: DayResult = {
       submitted: 0,
       ...previous,
-      eaten: eaten(best),
-      bestCombo: best.bestCombo,
-      status: best.status === 'complete' ? 'complete' : 'blocked',
-      attempts: finished.length,
+      eaten: best ? eaten(best) : (previous?.eaten ?? 0),
+      bestCombo: best ? best.bestCombo : (previous?.bestCombo ?? 0),
+      status: best ? (best.status === 'complete' ? 'complete' : 'blocked') : (previous?.status ?? 'blocked'),
+      attempts: finished.length + reserved,
       ...patch,
     };
     const next = { ...history(), [day]: result };
@@ -74,22 +59,64 @@ export function App() {
     storage.setPlayerName(name);
   }
 
+  function clearTransferQuery() {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('transfer')) return;
+    url.searchParams.delete('transfer');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+
+  async function adoptIdentity(result: TransferRedeem, reload = true) {
+    storage.setPlayerId(result.playerId);
+    storage.setPlayerName(result.name);
+    storage.setPlay(day, []);
+    const nextHistory = { ...result.history };
+    if (nextHistory[day]) nextHistory[day] = { ...nextHistory[day]!, submitted: 0 };
+    storage.setHistory(nextHistory);
+    storage.setServerToday({ ...result.today, day: result.today.day || day });
+    setPlayerId(result.playerId);
+    setPlayerName(result.name);
+    setHistory(nextHistory);
+    storage.setTutorialSeen();
+    if (reload) {
+      clearTransferQuery();
+      location.reload();
+    }
+  }
+
+  async function confirmTransfer() {
+    const code = transferPrompt();
+    if (!code) return;
+    const result = await redeemTransfer(code);
+    toast('Listo', { description: `Juegas como ${result.name} en este dispositivo.` });
+    await adoptIdentity(result);
+  }
+
+
   async function submitPending(name: string) {
     const play = storage.play(day);
-    const { finished } = summarize(game.puzzle, play);
-    let sent = history()[day]?.submitted ?? 0;
+    const reserved = game.summary().reserved;
+    const { finished } = summarize(game.puzzle, play, { reserved });
+    let sent = 0;
     let resynced = false;
     try {
       while (sent < finished.length) {
         try {
-          const response = await submitScore({ playerId, name, day, attempt: sent + 1, actions: play[sent]! });
+          const response = await submitScore({
+            playerId: playerId(),
+            name,
+            day,
+            attempt: reserved + sent + 1,
+            actions: play[sent]!,
+          });
           sent++;
-          saveResult({ submitted: sent, rank: response.rank, total: response.total });
+          saveResult({ submitted: reserved + sent, rank: response.rank, total: response.total });
         } catch (error) {
           // The server lost or never got earlier attempts: every finished play is on this phone, so resend from there.
-          if (!(error instanceof AttemptOrderError) || resynced || error.next > sent) throw error;
+          if (!(error instanceof AttemptOrderError) || resynced || error.next > reserved + sent) throw error;
           resynced = true;
-          sent = error.next - 1;
+          sent = error.next - 1 - reserved;
+          if (sent < 0) throw error;
         }
       }
     } catch (error) {
@@ -103,7 +130,7 @@ export function App() {
   async function saveName(raw: string) {
     const name = cleanName(raw);
     if (!name || !isAllowedName(name)) throw new NameError('blocked');
-    await claimName(playerId, name);
+    await claimName(playerId(), name);
     setName(name);
     await submitPending(name);
   }
@@ -153,6 +180,16 @@ export function App() {
   }
 
   onSettled(() => {
+    fetchStats(playerId())
+      .then((stats) => {
+        storage.setHistory(stats.history);
+        setHistory(stats.history);
+        storage.setServerToday(stats.today);
+        const localFinished = summarize(game.puzzle, storage.play(day)).finished.length;
+        const reserved = Math.max(0, stats.today.attempts - localFinished);
+        game.applyLimits({ reserved, alreadyComplete: stats.today.status === 'complete' && reserved > 0 });
+      })
+      .catch(() => {});
     addEventListener('pointerdown', preload, { once: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
@@ -222,7 +259,7 @@ export function App() {
           >
             <div class="flex w-full flex-col gap-3">
               <p class="text-center text-sm text-muted">
-                {game.state().status === 'complete'
+                {game.state().status === 'complete' || (game.summary().reservedOver && history()[day]?.status === 'complete')
                   ? `¡Te comiste los ${POT_SIZE} juanes!`
                   : `Se llenó la mesa. Comiste ${game.eaten()} juanes.`}
               </p>
@@ -250,10 +287,20 @@ export function App() {
         open={rankingOpen()}
         onOpenChange={setRankingOpen}
         day={day}
-        playerId={playerId}
+        playerId={playerId()}
         playerName={playerName()}
         onSaveName={saveName}
+        onAdoptIdentity={adoptIdentity}
         history={history()}
+      />
+      <TransferConfirm
+        open={!!transferPrompt()}
+        code={transferPrompt() ?? ''}
+        onConfirm={confirmTransfer}
+        onCancel={() => {
+          setTransferPrompt(null);
+          clearTransferQuery();
+        }}
       />
       <Show when={game.finished()}>
         <Results
@@ -263,8 +310,10 @@ export function App() {
           summary={game.summary()}
           result={history()[day]}
           history={history()}
+          playerId={playerId()}
           playerName={playerName()}
           onSaveName={saveName}
+          onAdoptIdentity={adoptIdentity}
           onRetry={retry}
           onShare={share}
           onShowRanking={() => {

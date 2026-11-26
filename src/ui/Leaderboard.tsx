@@ -8,7 +8,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from 'solid-js';
-import { fetchHall, fetchLeaderboard } from '../api';
+import { fetchHall, fetchLeaderboard, fetchStats, type PlayerStats, type TransferRedeem } from '../api';
 import { dayLabel, msUntilNextDay } from '../engine/day';
 import { POT_SIZE } from '../engine/game';
 import type { HallEntry, LeaderboardEntry } from '../leaderboard-types';
@@ -17,6 +17,8 @@ import { betterThan, formatCountdown, hallCheer, ollasVaciadas } from './format'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
 import { type History, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
+import { DeviceTransfer, RedeemForm } from './Transfer';
+import { toast } from '@ui-sdk/solid/toast';
 
 function Row(props: { rank: number; you: boolean; name: string; city: string | null; children: JSX.Element }) {
   return (
@@ -265,8 +267,22 @@ function HallOfFame(props: { playerId: string; onPlay?: () => void }) {
   );
 }
 
-export function StatsGrid(props: { history: History; today: number }) {
-  const stats = createMemo(() => statsFrom(props.history, props.today));
+export function StatsGrid(props: { history: History; today: number; playerId?: string; named?: boolean }) {
+  const [remote, setRemote] = createSignal<PlayerStats | null>(null);
+  const [offline, setOffline] = createSignal(false);
+  onSettled(() => {
+    if (!props.playerId) return;
+    fetchStats(props.playerId)
+      .then((stats) => {
+        setRemote(stats);
+        setOffline(false);
+      })
+      .catch(() => {
+        setRemote(null);
+        setOffline(true);
+      });
+  });
+  const stats = createMemo(() => remote() ?? statsFrom(props.history, props.today));
   const items = () => [
     { label: 'Jugados', value: stats().played },
     { label: 'Racha', value: stats().currentStreak },
@@ -280,7 +296,7 @@ export function StatsGrid(props: { history: History; today: number }) {
         fallback={
           <div class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-6 text-center">
             <p class="font-semibold">Aún no tienes stats.</p>
-            <p class="text-sm text-muted">Juega un reto para ver tus marcas. Se guardan en este dispositivo.</p>
+            <p class="text-sm text-muted">Juega un reto para ver tus marcas. Con un nombre, te siguen a otros dispositivos.</p>
           </div>
         }
       >
@@ -301,7 +317,13 @@ export function StatsGrid(props: { history: History; today: number }) {
             </p>
           )}
         </Show>
-        <p class="text-center text-xs text-muted">Se guardan en este dispositivo.</p>
+        <p class="text-center text-xs text-muted">
+          {offline() && props.named
+            ? 'Sin conexión: estas marcas son las de este dispositivo.'
+            : props.named
+              ? 'Van con tu nombre, en cualquier dispositivo.'
+              : 'Cuando pongas tu nombre, tus marcas te siguen a otros dispositivos.'}
+        </p>
       </Show>
     </div>
   );
@@ -314,9 +336,11 @@ export function Leaderboard(props: {
   playerId: string;
   playerName: string;
   onSaveName: (name: string) => Promise<void>;
+  onAdoptIdentity: (result: TransferRedeem) => Promise<void> | void;
   history: History;
 }) {
   const [day, setDay] = createSignal(props.day);
+  const [enterCode, setEnterCode] = createSignal(false);
   // Reopening the dialog (or rolling over at midnight) returns the daily tab to today.
   const viewed = createMemo(() => (props.open ? day() : props.day));
   return (
@@ -335,7 +359,27 @@ export function Leaderboard(props: {
             hint="Con este nombre entras al ranking."
             compact
             onSave={props.onSaveName}
+            onEnterCode={() => setEnterCode(true)}
           />
+          <Show when={enterCode() && !props.playerName}>
+            <RedeemForm
+              onRedeemed={async (result) => {
+                await props.onAdoptIdentity(result);
+                setEnterCode(false);
+              }}
+              onCancel={() => setEnterCode(false)}
+            />
+          </Show>
+          <Show when={props.playerName}>
+            <DeviceTransfer
+              playerId={props.playerId}
+              onCopied={(kind) =>
+                toast(kind === 'code' ? 'Código copiado' : 'Enlace copiado', {
+                  description: kind === 'code' ? 'Ábrelo en tu otro dispositivo.' : 'Pégalo en el otro teléfono.',
+                })
+              }
+            />
+          </Show>
           <Tabs defaultValue="today">
             <TabsList aria-label="Rankings">
               <TabsTab value="today">{viewed() === props.day ? 'Hoy' : `Reto #${viewed()}`}</TabsTab>
@@ -358,7 +402,7 @@ export function Leaderboard(props: {
               </Show>
             </TabsPanel>
             <TabsPanel value="stats" class="pt-3">
-              <StatsGrid history={props.history} today={props.day} />
+              <StatsGrid history={props.history} today={props.day} playerId={props.playerId} named={!!props.playerName} />
             </TabsPanel>
           </Tabs>
         </div>

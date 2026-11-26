@@ -31,6 +31,13 @@ export function createDailyGame(
 ) {
   const puzzle = puzzleFor(day);
   const [dayPlay, setDayPlay] = createSignal<DayPlay>(restorePlay(day));
+  const snap = storage.serverToday();
+  const localFinished = summarize(puzzle, dayPlay()).finished.length;
+  const initialReserved = snap?.day === day ? Math.max(0, snap.attempts - localFinished) : 0;
+  const [reserved, setReserved] = createSignal(initialReserved);
+  const [alreadyComplete, setAlreadyComplete] = createSignal(
+    snap?.day === day && snap.status === 'complete' && initialReserved > 0,
+  );
   // Quarter turns the player added with the Giro, starting from how the piece was dealt.
   const [quarterTurns, setQuarterTurns] = createSignal(0);
   const [chiliArmed, setChiliArmed] = createSignal(false);
@@ -46,7 +53,7 @@ export function createDailyGame(
     flashTimer = setTimeout(() => setFlash(null), 2800);
   }
 
-  const summary = createMemo(() => summarize(puzzle, dayPlay()));
+  const summary = createMemo(() => summarize(puzzle, dayPlay(), { reserved: reserved(), alreadyComplete: alreadyComplete() }));
   const state = createMemo(() => summary().current);
   const board = createMemo(() => clearing()?.boardBeforeClear ?? state().board);
   const canRotate = createMemo(() => state().rotateTurns > 0);
@@ -58,8 +65,9 @@ export function createDailyGame(
     const figures = puzzle.pieces[state().pieceIndex]?.figures;
     return figures ? orderedFigures(figures, placement().swapped) : null;
   });
-  const eatenNow = createMemo(() => eaten(state()));
-  const finished = createMemo(() => state().status !== 'playing' && clearing() === null);
+  const eatenNow = createMemo(() => (summary().reservedOver ? (storage.serverToday()?.eaten ?? 0) : eaten(state())));
+  const finished = createMemo(() => summary().reservedOver || (state().status !== 'playing' && clearing() === null));
+
   const busy = () => clearing() !== null || state().status !== 'playing';
 
   function savePlay(next: DayPlay) {
@@ -95,6 +103,11 @@ export function createDailyGame(
     }
     setClearing(turn);
     setTimeout(() => settleTurn(next), CLEAR_ANIMATION_MS);
+  }
+
+  function applyLimits(limits: { reserved: number; alreadyComplete: boolean }) {
+    setReserved(limits.reserved);
+    setAlreadyComplete(limits.alreadyComplete);
   }
 
   function newAttempt() {
@@ -191,6 +204,7 @@ export function createDailyGame(
     finished,
     busy,
     newAttempt,
+    applyLimits,
     rotate,
     activate,
     toggleChili,
