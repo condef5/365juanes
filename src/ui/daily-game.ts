@@ -123,6 +123,12 @@ export function createDailyGame(
     say(`Giro: toca tus platos para girarlos, ${ITEM_TURNS} turnos`);
   }
 
+  // Dev panel only: the play stops being valid for the ranking (the server rejects grants).
+  function devGrant(item: Item) {
+    if (busy() || !commit({ type: 'grant', item })) return;
+    click('soundOn');
+  }
+
   function toggleChili() {
     if (busy() || state().inventory.chili === 0) return;
     click(chiliArmed() ? 'ui' : 'rotate');
@@ -189,6 +195,7 @@ export function createDailyGame(
     activate,
     toggleChili,
     tapCell,
+    devGrant,
   };
 }
 

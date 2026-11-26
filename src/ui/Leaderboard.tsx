@@ -11,7 +11,7 @@ import { fetchLeaderboard } from '../api';
 import type { LeaderboardEntry } from '../leaderboard-types';
 import { clicky } from '../sound';
 import { CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
-import { type History, resetAll, statsFrom } from '../storage';
+import { type History, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
 
 function RankingRow(props: { entry: LeaderboardEntry }) {
@@ -149,19 +149,6 @@ export function Leaderboard(props: {
             </TabsPanel>
             <TabsPanel value="stats" class="pt-3">
               <StatsGrid history={props.history} today={props.day} />
-              <Show when={import.meta.env.DEV}>
-                <button
-                  type="button"
-                  class="mt-4 w-full rounded-lg border border-dashed border-danger px-3 py-2 font-mono text-xs text-danger"
-                  onClick={() => {
-                    if (!confirm('¿Borrar todo lo guardado (intentos, historial, nombre) y empezar de cero?')) return;
-                    resetAll();
-                    location.reload();
-                  }}
-                >
-                  DEV · reiniciar datos
-                </button>
-              </Show>
             </TabsPanel>
           </Tabs>
         </div>

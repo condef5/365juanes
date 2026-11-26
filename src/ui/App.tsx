@@ -1,5 +1,5 @@
 import { Toast, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
-import { createSignal, onSettled, Show } from 'solid-js';
+import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
 import { AttemptOrderError, NameError, saveName as claimName, submitScore } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
@@ -15,6 +15,9 @@ import { Dock, Hint, Hud } from './Hud';
 import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
+
+// Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
+const DevPanel = import.meta.env.DEV ? lazy(() => import('./DevPanel'), { export: 'DevPanel' }) : null;
 
 // navigator.share and navigator.clipboard only exist on https; the textarea fallback also works on plain http.
 async function copyText(text: string): Promise<boolean> {
@@ -271,6 +274,11 @@ export function App() {
         />
       </Show>
     </main>
+      {DevPanel && (
+        <Loading fallback={null}>
+          <DevPanel game={game} />
+        </Loading>
+      )}
       <ToastRegion side="top" align="center">
         {() => (
           <Toast>

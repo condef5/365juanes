@@ -5,7 +5,8 @@ import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from
 import type { LeaderboardEntry, LeaderboardResponse, SubmitResponse } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey } from '../src/names';
 
-type Env = { DB: D1Database };
+// DEV comes from .dev.vars, which only `wrangler dev` reads, so production never has it.
+type Env = { DB: D1Database; DEV?: string };
 
 const BEST_PER_PLAYER = `
   WITH ranked AS (
@@ -185,6 +186,29 @@ async function submitScore(env: Env, request: Request) {
   return json(standing);
 }
 
+const FAKE_NAMES = ['Lucía', 'Mateo', 'Valeria', 'Diego', 'Camila', 'Renzo', 'Ximena', 'Piero', 'Daniela', 'Joaquín'];
+const FAKE_CITIES = ['Lima', 'Tingo María', 'Huánuco', 'Iquitos', 'Pucallpa', 'Tarapoto', null];
+
+// Dev panel: a made-up player with one attempt today, written straight to the table (no replay).
+async function addFakePlayer(env: Env) {
+  const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
+  const suffix = crypto.getRandomValues(new Uint16Array(1))[0]! % 1000;
+  const name = `${pick(FAKE_NAMES)} ${suffix}`;
+  const playerId = `dev-${crypto.randomUUID()}`;
+  const eaten = 10 + Math.floor(Math.random() * 190);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO players (player_id, name, name_key, last_seen) VALUES (?, ?, ?, ?)').bind(
+      playerId,
+      name,
+      nameKey(name),
+      now,
+    ),
+    env.DB.prepare(INSERT_ATTEMPT).bind(playerId, dayNumber(), 1, eaten, Math.floor(Math.random() * 7), 'blocked', pick(FAKE_CITIES), now),
+  ]);
+  return json({ name, eaten });
+}
+
 // Static files are served by Workers Assets; only /api/* reaches this handler (see run_worker_first).
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -193,6 +217,7 @@ export default {
     if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
     if (pathname === '/api/name' && request.method === 'POST') return saveName(env, request);
+    if (env.DEV === '1' && pathname === '/api/dev/fake-player' && request.method === 'POST') return addFakePlayer(env);
     return json({ error: 'not found' }, 404);
   },
 };

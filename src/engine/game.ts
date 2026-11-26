@@ -22,7 +22,9 @@ export type Action =
   // `swapped` puts the second dish first: the 180° and 270° turns. Only allowed while the Giro is active.
   | { readonly type: 'place'; readonly cell: number; readonly orientation: Orientation; readonly swapped?: boolean }
   | { readonly type: 'chili'; readonly cell: number }
-  | { readonly type: 'activate'; readonly item: 'rotate' };
+  | { readonly type: 'activate'; readonly item: 'rotate' }
+  // Dev panel only: adds an ayuda. The server never accepts it, so a play that used it can't reach the ranking.
+  | { readonly type: 'grant'; readonly item: Item };
 
 export type Turn =
   | {
@@ -252,7 +254,9 @@ export function applyAction(state: GameState, puzzle: Puzzle, action: Action): G
       ? place(state, puzzle, action.cell, action.orientation, action.swapped === true)
       : action.type === 'chili'
         ? burn(state, action.cell)
-        : activate(state, action.item);
+        : action.type === 'activate'
+          ? activate(state, action.item)
+          : { ...state, inventory: { ...state.inventory, [action.item]: state.inventory[action.item] + 1 } };
   return next && settle(next, puzzle);
 }
 

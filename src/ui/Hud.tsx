@@ -99,7 +99,11 @@ function ItemButton(props: {
       <span class="flex shrink-0">{props.icon}</span>
       <span class="text-sm font-semibold leading-none">{props.name}</span>
       <span class="font-mono text-xs leading-none opacity-80">
-        {spent() ? 'Agotado' : props.activeTurns > 0 ? `${props.activeTurns} turnos` : `×${props.count}`}
+        {spent()
+          ? 'Agotado'
+          : props.activeTurns > 0
+            ? `${props.activeTurns} turnos${props.count > 0 ? ` ×${props.count}` : ''}`
+            : `×${props.count}`}
       </span>
     </button>
   );
