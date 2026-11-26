@@ -19,15 +19,15 @@ export function hallCheer(times: number): string {
   return times === 1 ? '¡Estás en el salón! Vas 1 olla.' : `¡Estás en el salón! Vas ${times} ollas.`;
 }
 
-/** "3 h 12 min" / "12 min" / "menos de 1 min" */
+/** "3 h 12 min 05 s" / "12 min 05 s" / "45 s" */
 export function formatWindowCountdown(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
-  if (hours > 0 && minutes > 0) return `${hours} h ${minutes} min`;
-  if (hours > 0) return `${hours} h`;
-  if (minutes > 0) return `${minutes} min`;
-  return 'menos de 1 min';
+  const seconds = String(total % 60).padStart(2, '0');
+  if (hours > 0) return `${hours} h ${String(minutes).padStart(2, '0')} min ${seconds} s`;
+  if (minutes > 0) return `${minutes} min ${seconds} s`;
+  return `${total % 60} s`;
 }
 
 export function nextAttemptsCopy(ms: number, lastWindow: boolean): string {
