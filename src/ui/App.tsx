@@ -15,6 +15,26 @@ import { Leaderboard } from './Leaderboard';
 import { Results } from './Results';
 import { Tutorial } from './Tutorial';
 
+// navigator.share and navigator.clipboard only exist on https; the textarea fallback also works on plain http.
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    // Inside an open dialog, its focus trap would block selecting a textarea placed outside it.
+    (document.activeElement?.closest('[role=dialog]') ?? document.body).append(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const copied = document.execCommand('copy');
+    area.remove();
+    return copied;
+  }
+}
+
 export function App() {
   const day = dayNumber();
   const game = createDailyGame(day, { onAttemptEnd: endAttempt, onReward: announceReward });
@@ -88,14 +108,19 @@ export function App() {
     const { best } = game.summary();
     if (!best) return;
     const text = shareText(day, best, game.summary().finished.length, location.origin);
-    try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
         await navigator.share({ text });
-      } else {
-        await navigator.clipboard.writeText(text);
-        toast('¡Copiado!', { description: 'Pégalo en tu grupo y reta a tus amigos.' });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return; // the player closed the sheet
       }
-    } catch {}
+    }
+    if (await copyText(text)) {
+      toast('¡Copiado!', { description: 'Pégalo en tu grupo y reta a tus amigos.' });
+    } else {
+      toast('No se pudo copiar', { description: 'Tu navegador bloqueó el portapapeles.' });
+    }
   }
 
   onSettled(() => {
