@@ -81,13 +81,14 @@ function ItemButton(props: {
   tone?: 'accent' | 'danger';
   pressed?: boolean;
   disabled: boolean;
+  compact?: boolean;
   onClick: () => void;
 }) {
   const spent = () => props.count === 0 && props.activeTurns === 0;
   return (
     <button
       type="button"
-      class="push h-full flex-col gap-1 p-1"
+      class={['push h-full gap-1 p-1', props.compact ? 'flex-row gap-1.5 px-2' : 'flex-col']}
       data-tone={props.tone ?? 'item'}
       data-spent={spent() ? '' : undefined}
       disabled={props.disabled}
@@ -96,7 +97,7 @@ function ItemButton(props: {
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}
       onClick={() => props.onClick()}
     >
-      {props.icon}
+      <span class="flex shrink-0">{props.icon}</span>
       <span class="text-xs font-semibold leading-none">{props.name}</span>
       <span class="font-mono text-xs leading-none opacity-80">
         {spent() ? 'Agotado' : props.activeTurns > 0 ? `${props.activeTurns} turnos` : `×${props.count}`}
@@ -128,86 +129,154 @@ export function Hint(props: { game: DailyGame }) {
   );
 }
 
-export function Dock(props: { game: DailyGame }) {
+type DockLayout = 'row' | 'stack' | 'grid' | 'grid4';
+
+// Temporary: compare dock layouts with ?dock=row|stack|grid|grid4.
+const dockLayout = (): DockLayout => {
+  const value = new URLSearchParams(location.search).get('dock');
+  return value === 'stack' || value === 'grid' || value === 'grid4' ? value : 'row';
+};
+
+function CurrentPlatos(props: { game: DailyGame; class?: string; size: { horizontal: string; vertical: string } }) {
+  const game = props.game;
+  return (
+    <Show when={game.currentPiece()}>
+      {(piece) => (
+        <button
+          type="button"
+          class={['push relative h-full flex-col gap-1 p-1 ring-2 ring-accent', props.class]}
+          data-nudge={game.lockNudge() ? '' : undefined}
+          aria-label={
+            game.canRotate()
+              ? `Tus platos, en ${game.orientation()}. Toca para girarlos`
+              : `Tus platos, en ${game.orientation()}, no se pueden girar`
+          }
+          onClick={() => game.rotate()}
+        >
+          <span class="flex flex-1 items-center justify-center">
+            <Piece piece={piece()} orientation={game.orientation()} size={props.size[game.orientation()]} />
+          </span>
+          <span class="flex items-center gap-1 text-xs font-medium leading-none text-muted">
+            <Show when={game.canRotate()} fallback={<LockIcon size={11} />}>
+              <RotateIcon size={11} class="text-accent" />
+            </Show>
+            {game.canRotate() ? 'Toca: girar' : 'Fijos'}
+          </span>
+        </button>
+      )}
+    </Show>
+  );
+}
+
+function Upcoming(props: { game: DailyGame; class?: string; size: string }) {
+  const game = props.game;
+  return (
+    <div
+      class={['flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line', props.class]}
+      aria-label="Siguientes platos"
+    >
+      <span class="flex flex-1 items-center">
+        <Show
+          when={game.canPeek() && game.upcomingPiece()}
+          fallback={<EyeIcon size={18} class="text-muted opacity-60" />}
+        >
+          {(next) => <Piece piece={next().figures} orientation={next().orientation} size={props.size} />}
+        </Show>
+      </span>
+      <span class="pb-1 text-xs leading-none text-muted">Siguen</span>
+    </div>
+  );
+}
+
+function Ayudas(props: { game: DailyGame; compact?: boolean }) {
   const game = props.game;
   const inventory = () => game.state().inventory;
   return (
-    <div class="flex h-[88px] w-full shrink-0 items-stretch gap-2 pt-1">
-      <Show when={game.currentPiece()}>
-        {(piece) => (
-          <button
-            type="button"
-            class="push relative h-full w-[104px] shrink-0 flex-col gap-1 p-1 ring-2 ring-accent"
-            data-nudge={game.lockNudge() ? '' : undefined}
-            aria-label={
-              game.canRotate()
-                ? `Tus platos, en ${game.orientation()}. Toca para girarlos`
-                : `Tus platos, en ${game.orientation()}, no se pueden girar`
-            }
-            onClick={() => game.rotate()}
-          >
-            <span class="flex flex-1 items-center justify-center">
-              <Piece
-                piece={piece()}
-                orientation={game.orientation()}
-                size={game.orientation() === 'horizontal' ? '40px' : '28px'}
-              />
-            </span>
-            <span class="flex items-center gap-1 text-xs font-medium leading-none text-muted">
-              <Show when={game.canRotate()} fallback={<LockIcon size={11} />}>
-                <RotateIcon size={11} class="text-accent" />
-              </Show>
-              {game.canRotate() ? 'Toca: girar' : 'Fijos'}
-            </span>
-          </button>
-        )}
-      </Show>
-      <div
-        class="flex w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line"
-        aria-label="Siguientes platos"
-      >
-        <span class="flex flex-1 items-center">
-          <Show
-            when={game.canPeek() && game.upcomingPiece()}
-            fallback={<EyeIcon size={18} class="text-muted opacity-60" />}
-          >
-            {(next) => <Piece piece={next().figures} orientation={next().orientation} size="18px" />}
-          </Show>
-        </span>
-        <span class="pb-1 text-xs leading-none text-muted">Siguen</span>
+    <>
+      <ItemButton
+        name={game.chiliArmed() ? 'Cancelar' : 'Picante'}
+        description="Quema un área de 3×3 para hacer espacio"
+        icon={<ChiliIcon size={props.compact ? 20 : 24} class={game.chiliArmed() ? undefined : 'text-danger'} />}
+        count={inventory().chili}
+        activeTurns={0}
+        tone={game.chiliArmed() ? 'danger' : undefined}
+        pressed={game.chiliArmed()}
+        disabled={inventory().chili === 0 || game.busy()}
+        compact={props.compact}
+        onClick={() => game.toggleChili()}
+      />
+      <ItemButton
+        name="Vista"
+        description={`Muestra los platos que siguen por ${ITEM_TURNS} turnos`}
+        icon={<EyeIcon size={props.compact ? 18 : 22} />}
+        count={inventory().peek}
+        activeTurns={game.state().peekTurns}
+        tone={game.canPeek() ? 'accent' : undefined}
+        disabled={game.busy() || (inventory().peek === 0 && !game.canPeek())}
+        compact={props.compact}
+        onClick={() => game.activate('peek')}
+      />
+      <ItemButton
+        name="Giro"
+        description={`Permite girar tus platos por ${ITEM_TURNS} turnos`}
+        icon={<RotateIcon size={props.compact ? 18 : 22} />}
+        count={inventory().rotate}
+        activeTurns={game.state().rotateTurns}
+        tone={game.canRotate() ? 'accent' : undefined}
+        disabled={game.busy() || (inventory().rotate === 0 && !game.canRotate())}
+        compact={props.compact}
+        onClick={() => game.activate('rotate')}
+      />
+    </>
+  );
+}
+
+export function Dock(props: { game: DailyGame }) {
+  const game = props.game;
+  const layout = dockLayout();
+  if (layout === 'stack') {
+    return (
+      <div class="flex w-full shrink-0 flex-col gap-2 pt-1">
+        <div class="flex h-[84px] gap-2">
+          <CurrentPlatos game={game} class="flex-1" size={{ horizontal: '44px', vertical: '28px' }} />
+          <Upcoming game={game} class="w-24" size="24px" />
+        </div>
+        <div class="grid h-11 grid-cols-3 gap-2" role="group" aria-label="Ayudas">
+          <Ayudas game={game} compact />
+        </div>
       </div>
+    );
+  }
+  if (layout === 'grid') {
+    return (
+      <div class="grid h-[128px] w-full shrink-0 grid-cols-2 grid-rows-2 gap-2 pt-1">
+        <div class="row-span-2 flex">
+          <CurrentPlatos game={game} class="flex-1" size={{ horizontal: '48px', vertical: '40px' }} />
+        </div>
+        <div class="row-span-2 grid grid-cols-2 grid-rows-2 gap-2" role="group" aria-label="Ayudas">
+          <Upcoming game={game} size="18px" />
+          <Ayudas game={game} />
+        </div>
+      </div>
+    );
+  }
+  if (layout === 'grid4') {
+    return (
+      <div class="grid h-[120px] w-full shrink-0 grid-cols-2 grid-rows-2 gap-2 pt-1">
+        <div class="flex gap-2">
+          <CurrentPlatos game={game} class="flex-1" size={{ horizontal: '30px', vertical: '18px' }} />
+          <Upcoming game={game} class="w-12" size="14px" />
+        </div>
+        <Ayudas game={game} compact />
+      </div>
+    );
+  }
+  return (
+    <div class="flex h-[88px] w-full shrink-0 items-stretch gap-2 pt-1">
+      <CurrentPlatos game={game} class="w-[104px] shrink-0" size={{ horizontal: '40px', vertical: '28px' }} />
+      <Upcoming game={game} class="w-14" size="18px" />
       <div class="grid flex-1 grid-cols-3 gap-2" role="group" aria-label="Ayudas">
-        <ItemButton
-          name={game.chiliArmed() ? 'Cancelar' : 'Picante'}
-          description="Quema un área de 3×3 para hacer espacio"
-          icon={<ChiliIcon size={24} class={game.chiliArmed() ? undefined : 'text-danger'} />}
-          count={inventory().chili}
-          activeTurns={0}
-          tone={game.chiliArmed() ? 'danger' : undefined}
-          pressed={game.chiliArmed()}
-          disabled={inventory().chili === 0 || game.busy()}
-          onClick={() => game.toggleChili()}
-        />
-        <ItemButton
-          name="Vista"
-          description={`Muestra los platos que siguen por ${ITEM_TURNS} turnos`}
-          icon={<EyeIcon size={22} />}
-          count={inventory().peek}
-          activeTurns={game.state().peekTurns}
-          tone={game.canPeek() ? 'accent' : undefined}
-          disabled={game.busy() || (inventory().peek === 0 && !game.canPeek())}
-          onClick={() => game.activate('peek')}
-        />
-        <ItemButton
-          name="Giro"
-          description={`Permite girar tus platos por ${ITEM_TURNS} turnos`}
-          icon={<RotateIcon size={22} />}
-          count={inventory().rotate}
-          activeTurns={game.state().rotateTurns}
-          tone={game.canRotate() ? 'accent' : undefined}
-          disabled={game.busy() || (inventory().rotate === 0 && !game.canRotate())}
-          onClick={() => game.activate('rotate')}
-        />
+        <Ayudas game={game} />
       </div>
     </div>
   );
