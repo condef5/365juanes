@@ -22,17 +22,17 @@ const SKIN_KEY = 'selva:dev-skin';
 
 function readDevSkin(): boolean {
   try {
-    return localStorage.getItem(SKIN_KEY) === 'old';
+    return localStorage.getItem(SKIN_KEY) === 'new';
   } catch {
     return false;
   }
 }
 
 function applyDevSkin(useSkin2: boolean) {
-  if (useSkin2) document.documentElement.dataset.skin = 'old';
+  if (useSkin2) document.documentElement.dataset.skin = 'new';
   else delete document.documentElement.dataset.skin;
   try {
-    localStorage.setItem(SKIN_KEY, useSkin2 ? 'old' : 'new');
+    localStorage.setItem(SKIN_KEY, useSkin2 ? 'new' : 'old');
   } catch {}
 }
 
@@ -47,7 +47,7 @@ export function DevPanel(props: { game: DailyGame }) {
     const next = !skin2();
     setSkin2(next);
     applyDevSkin(next);
-    setStatus(next ? 'Usando skin-old.webp (anterior).' : 'Usando skin.webp (actual).');
+    setStatus(next ? 'Usando skin-new.webp (stickers).' : 'Usando skin.webp (actual).');
   }
 
   async function addFakePlayer(emptied: boolean) {
@@ -73,8 +73,8 @@ export function DevPanel(props: { game: DailyGame }) {
           <div class="flex flex-col gap-3">
             <DialogTitle class="font-mono text-lg font-semibold text-danger">Herramientas DEV</DialogTitle>
             <DevAction
-              label={skin2() ? 'Skin: skin-old (anterior)' : 'Skin: skin (actual)'}
-              detail="Alterna entre public/images/skin.webp y public/images/skin-old.webp"
+              label={skin2() ? 'Skin: skin-new (stickers)' : 'Skin: skin (actual)'}
+              detail="Alterna entre public/images/skin.webp y public/images/skin-new.webp"
               onClick={toggleSkin}
             />
             <DevAction

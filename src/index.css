@@ -60,16 +60,17 @@ body {
 }
 
 .sprite {
+  transform: scale(var(--sprite-scale, 1));
   background-image: url('/images/skin.webp');
   background-size: cover;
-  background-position-x: calc(var(--figure) * 100% / 3);
+  background-position-x: calc(var(--figure) * 25%);
 }
 
-/* DEV: the previous art (skin-old.webp, 5 frames of 200px with per-dish scaling). */
-:root[data-skin='old'] .sprite {
-  transform: scale(var(--sprite-scale, 1));
-  background-image: url('/images/skin-old.webp');
-  background-position-x: calc(var(--figure) * 25%);
+/* DEV: the sticker art (skin-new.webp, 4 frames of 400px, already evenly sized). */
+:root[data-skin='new'] .sprite {
+  transform: none;
+  background-image: url('/images/skin-new.webp');
+  background-position-x: calc(var(--figure) * 100% / 3);
 }
 
 .board-area {
