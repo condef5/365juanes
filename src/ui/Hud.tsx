@@ -3,7 +3,7 @@ import { For, Show } from 'solid-js';
 import { ATTEMPTS_PER_DAY } from '../engine/attempts';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
-import { ChiliIcon, LockIcon, PotIcon, RotateIcon } from './icons';
+import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
 import { Piece } from './Piece';
 
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
@@ -164,9 +164,9 @@ export function Dock(props: { game: DailyGame }) {
     <div class="dock">
       <CurrentPlatos game={game} />
       <ItemButton
-        name={game.chiliArmed() ? 'Cancelar' : 'Picante'}
+        name={game.chiliArmed() ? 'Cancelar' : 'Charapita'}
         description="Quema un área de 3×3 para hacer espacio"
-        icon={<ChiliIcon size={26} class={game.chiliArmed() ? undefined : 'text-danger'} />}
+        icon={<CharapitaIcon size={34} />}
         count={inventory().chili}
         activeTurns={0}
         tone={game.chiliArmed() ? 'danger' : undefined}

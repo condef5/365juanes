@@ -18,7 +18,7 @@ import {
   STARTING_KIT,
 } from '../engine/game';
 import { clicky } from '../sound';
-import { ChevronLeftIcon, ChevronRightIcon, ChiliIcon, CloseIcon, PotIcon, RotateIcon } from './icons';
+import { ChevronLeftIcon, ChevronRightIcon, CharapitaIcon, CloseIcon, PotIcon, RotateIcon } from './icons';
 import { spriteStyle } from './sprite';
 
 function MiniCell(props: { figure?: Figure; mark?: 'clear' | 'ghost' }) {
@@ -106,7 +106,7 @@ const steps: Step[] = [
           </For>
         </div>
         <span class="text-muted">→</span>
-        <ChiliIcon size={26} class="text-danger" />
+        <CharapitaIcon size={30} />
       </div>
     ),
   },
@@ -114,14 +114,14 @@ const steps: Step[] = [
     title: 'Tus ayudas del día',
     body: () => (
       <>
-        Están abajo, junto a tus platos. <b>Picante</b> ({STARTING_KIT.chili}): tócalo y luego toca la mesa para
+        Están abajo, junto a tus platos. <b>Charapita</b> ({STARTING_KIT.chili}): tócalo y luego toca la mesa para
         quemar un área de 3x3 y hacer espacio. <b>Giro</b> ({STARTING_KIT.rotate}): durante {ITEM_TURNS} turnos
         puedes girar tus platos tocándolos.
       </>
     ),
     visual: () => (
       <div class="flex items-center gap-5">
-        <ChiliIcon size={36} class="text-danger" />
+        <CharapitaIcon size={40} />
         <RotateIcon size={32} class="text-accent" />
       </div>
     ),
@@ -130,7 +130,7 @@ const steps: Step[] = [
     title: `${ATTEMPTS_PER_DAY} intentos al día`,
     body: () => (
       <>
-        Si los platos ya no entran en la mesa y no te quedan picantes, el intento termina. Tienes{' '}
+        Si los platos ya no entran en la mesa y no te quedan charapitas, el intento termina. Tienes{' '}
         {ATTEMPTS_PER_DAY} intentos con los mismos platos, cada uno con la olla llena y tu kit completo. Al ranking
         va el intento en que más juanes comiste.
       </>

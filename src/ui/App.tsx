@@ -70,7 +70,7 @@ export function App() {
 
   function announceReward(item: Item) {
     const names: Record<Item, string> = {
-      chili: 'un picante',
+      chili: 'una charapita',
       rotate: `un giro ×${ITEM_TURNS}`,
     };
     toast(`¡Combo! Ganaste ${names[item]}`, { description: 'La encuentras abajo, en tus ayudas.' });

@@ -124,11 +124,7 @@ export const PotIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const ChiliIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M7.5 9.5C5 13 5.5 18 9.5 20.5c2.8 1.7 7 1.6 9.8.4.8-.4.6-1.2-.3-1.3-4.8-.6-7.7-3.7-7.5-8.6" />
-    <path d="M7.5 9.5c1.5-1.8 3.5-2 4 1.5" />
-    <path d="M7.4 9.6 6 8.4c1.3-1.3 3.6-1.6 5.3-.6" />
-    <path d="M9.6 7.4c-.2-2 .6-3.6 2.3-4.6" />
-  </Icon>
+// Ají charapita: full-color food art, like the sprites, so it is an image rather than a stroke icon.
+export const CharapitaIcon = (p: { size?: number; class?: string }) => (
+  <img src="/images/charapita.svg" width={p.size ?? 20} height={p.size ?? 20} class={p.class} alt="" draggable={false} />
 );

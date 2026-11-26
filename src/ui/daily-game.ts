@@ -128,7 +128,7 @@ export function createDailyGame(
     if (chiliArmed()) return { text: 'Toca dónde quemar (3×3) o cancela abajo', tone: 'chili' };
     const message = flash();
     if (message) return { text: message, tone: 'info' };
-    if (!pieceFits(state().board)) return { text: '¡No entran! Usa un picante para hacer espacio', tone: 'warn' };
+    if (!pieceFits(state().board)) return { text: '¡No entran! Usa una charapita para hacer espacio', tone: 'warn' };
     if (summary().attempt === 1 && state().turns.length === 0) {
       return { text: 'Toca una casilla para servir los platos', tone: 'info' };
     }

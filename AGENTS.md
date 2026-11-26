@@ -7,7 +7,7 @@ To build a new component, also search `node_modules/@ui-sdk/solid/docs/core.md` 
 
 ## Project
 
-365 juanes: a daily (Wordle-style) take on 337 juanes, on Solid 2. A pot of 365 juanes counts down as you clear foods; players get 3 attempts per day with the same pieces and the ranking keeps the attempt that ate the most (no points); pieces arrive in a fixed orientation and items (picante 3x3 burn, giro) come from a daily kit plus combo x5 rewards.
+365 juanes: a daily (Wordle-style) take on 337 juanes, on Solid 2. A pot of 365 juanes counts down as you clear foods; players get 3 attempts per day with the same pieces and the ranking keeps the attempt that ate the most (no points); pieces arrive in a fixed orientation and items (charapita 3x3 burn, giro) come from a daily kit plus combo x5 rewards.
 
 - `src/engine/` is the pure game: seeded daily puzzle, actions (place, chili, activate), matches, combos, items, scoring. The leaderboard server replays submitted moves through it, so scores can't be forged. Keep it free of DOM and Solid imports.
 - `worker/index.ts` is the leaderboard, a Cloudflare Worker on D1 (`wrangler.jsonc`, schema in `migrations/`, one row per attempt, ranking keeps each player's best of the day). Only `/api/*` runs the Worker; Workers Assets serves `dist/`. The Worker and engine must stay free of Bun and Node APIs.
@@ -17,8 +17,8 @@ To build a new component, also search `node_modules/@ui-sdk/solid/docs/core.md` 
 
 ## Design rules
 
-- Colors come only from the tokens in `src/index.css` `@theme`: `bg`, `surface`, `raised`, `line`, `ink`, `muted`, one `accent` (green) and `danger` (red, also the picante). Food art supplies the rest of the color; don't add new hues.
+- Colors come only from the tokens in `src/index.css` `@theme`: `bg`, `surface`, `raised`, `line`, `ink`, `muted`, one `accent` (green) and `danger` (red, also the charapita's burn area). Food art supplies the rest of the color; don't add new hues.
 - Text is sans (`font-sans`); numbers, counters and the logo are mono (`font-mono tabular-nums`). Sizes come from Tailwind's scale (`text-xs` to `text-6xl`), no arbitrary `text-[Npx]`.
 - Every state that uses color also changes shape: dashed vs solid borders, stripes for "won't fit", text like "Agotado" for spent helpers.
-- Player-facing words: *platos* (never *fichas*), *mesa* (never *tablero*), *ayudas* for picante and giro. The waiting platos are drawn at the mesa's `--cell-size` (set on `.play`).
+- Player-facing words: *platos* (never *fichas*), *mesa* (never *tablero*), *ayudas* for charapita (never picante) and giro. The waiting platos are drawn at the mesa's `--cell-size` (set on `.play`).
 - Sprite sizes are normalized per figure in `src/ui/sprite.ts`; use `spriteStyle()` instead of setting `--figure` by hand.
