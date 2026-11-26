@@ -1,6 +1,7 @@
 import { Toast, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, onSettled, Show } from 'solid-js';
-import { renamePlayer, submitScore } from '../api';
+import { NameError, saveName as claimName, submitScore } from '../api';
+import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
 import { ATTEMPTS_PER_DAY, summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
@@ -65,30 +66,46 @@ export function App() {
     storage.setHistory(next);
   }
 
-  async function submitPending(name: string) {
-    const play = storage.play(day);
-    const { finished } = summarize(game.puzzle, play);
-    let sent = history()[day]?.submitted ?? 0;
-    for (; sent < finished.length; sent++) {
-      const response = await submitScore({ playerId, name, day, attempt: sent + 1, actions: play[sent]! });
-      saveResult({ submitted: sent + 1, rank: response.rank, total: response.total });
-    }
+  function setName(name: string) {
     setPlayerName(name);
     storage.setPlayerName(name);
   }
 
-  // Renames past rows on the server too, then sends any finished attempt that was waiting for a name.
-  async function saveName(name: string) {
-    if (playerName() && name !== playerName()) await renamePlayer(playerId, name);
-    setPlayerName(name);
-    storage.setPlayerName(name);
+  async function submitPending(name: string) {
+    const play = storage.play(day);
+    const { finished } = summarize(game.puzzle, play);
+    let sent = history()[day]?.submitted ?? 0;
+    try {
+      for (; sent < finished.length; sent++) {
+        const response = await submitScore({ playerId, name, day, attempt: sent + 1, actions: play[sent]! });
+        saveResult({ submitted: sent + 1, rank: response.rank, total: response.total });
+      }
+    } catch (error) {
+      // The saved name was taken over (its 30 days ran out) or refused: forget it so the form asks again.
+      if (error instanceof NameError) setName('');
+      throw error;
+    }
+  }
+
+  // Claims or changes the name on the server, then sends any finished attempt that was waiting for it.
+  async function saveName(raw: string) {
+    const name = cleanName(raw);
+    if (!name || !isAllowedName(name)) throw new NameError('blocked');
+    await claimName(playerId, name);
+    setName(name);
     await submitPending(name);
   }
 
   function endAttempt() {
     saveResult({});
     setTimeout(() => setResultsOpen(true), 700);
-    if (playerName()) submitPending(playerName()).catch(() => {});
+    if (playerName()) {
+      submitPending(playerName()).catch((error) => {
+        if (error instanceof NameError) {
+          toast('Elige otro nombre', { description: 'Tu nombre ya no está disponible para el ranking.' });
+        }
+      });
+    }
   }
 
   function retry() {

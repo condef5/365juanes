@@ -2,24 +2,34 @@ import { Button } from '@ui-sdk/solid/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/solid/field';
 import { Input } from '@ui-sdk/solid/input';
 import { createSignal, Show } from 'solid-js';
+import { NameError } from '../api';
 import { clicky } from '../sound';
+
+function errorText(error: unknown) {
+  if (error instanceof NameError) {
+    return error.reason === 'taken'
+      ? 'Ese nombre ya lo usa otra persona. Prueba con otro.'
+      : 'Ese nombre no está permitido. Prueba con otro.';
+  }
+  return 'No se pudo guardar. Revisa tu conexión e inténtalo otra vez.';
+}
 
 // Sets or changes the name shown in the ranking. With a name saved it collapses to "Juegas como X · Cambiar".
 export function NameForm(props: { name: string; hint: string; onSave: (name: string) => Promise<void> }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal(() => props.name);
-  const [error, setError] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    setError(false);
+    setError(null);
     setSaving(true);
     try {
-      await props.onSave(draft().trim());
+      await props.onSave(draft());
       setEditing(false);
-    } catch {
-      setError(true);
+    } catch (failure) {
+      setError(errorText(failure));
     } finally {
       setSaving(false);
     }
@@ -57,9 +67,7 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
               Guardar
             </Button>
           </div>
-          <FieldDescription class={error() ? 'text-danger' : 'text-muted'}>
-            {error() ? 'No se pudo guardar. Revisa tu conexión e inténtalo otra vez.' : props.hint}
-          </FieldDescription>
+          <FieldDescription class={error() ? 'text-danger' : 'text-muted'}>{error() ?? props.hint}</FieldDescription>
         </Field>
       </form>
     </Show>

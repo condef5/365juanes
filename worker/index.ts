@@ -3,6 +3,7 @@ import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { dayNumber } from '../src/engine/day';
 import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
 import type { LeaderboardEntry, SubmitResponse } from '../src/leaderboard-types';
+import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey } from '../src/names';
 
 type Env = { DB: D1Database };
 
@@ -18,8 +19,10 @@ const BEST_PER_PLAYER = `
   )`;
 
 const TOP = `${BEST_PER_PLAYER}
-  SELECT name, city, eaten, best_combo AS bestCombo, status, attempts, rank, player_id = ?2 AS you
-  FROM best ORDER BY rank, created_at LIMIT 50`;
+  SELECT COALESCE(p.name, b.name) AS name, b.city, b.eaten, b.best_combo AS bestCombo, b.status, b.attempts, b.rank,
+         b.player_id = ?2 AS you
+  FROM best b LEFT JOIN players p ON p.player_id = b.player_id
+  ORDER BY b.rank, b.created_at LIMIT 50`;
 
 const STANDING = `${BEST_PER_PLAYER}
   SELECT eaten, attempts, rank, (SELECT COUNT(*) FROM best) AS total FROM best WHERE player_id = ?2`;
@@ -36,12 +39,6 @@ type Submission = { playerId: string; name: string; day: number; attempt: number
 
 const isCell = (cell: unknown): cell is number =>
   typeof cell === 'number' && Number.isInteger(cell) && cell >= 0 && cell < CELL_COUNT;
-
-const cleanName = (name: unknown) => {
-  if (typeof name !== 'string') return null;
-  const clean = name.trim().slice(0, 16);
-  return clean.length >= 2 ? clean : null;
-};
 
 const isPlayerId = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{8,64}$/.test(id);
 
@@ -83,14 +80,59 @@ async function leaderboard(env: Env, request: Request, day: number) {
   return json(results.map((row): LeaderboardEntry => ({ ...row, you: row.you === 1 })));
 }
 
-// Renames every attempt of the player, so the ranking shows the new name on past days too.
-async function rename(env: Env, request: Request) {
+type Claim = 'ok' | 'taken' | 'blocked';
+
+const claimError = (claim: Exclude<Claim, 'ok'>) =>
+  claim === 'taken' ? json({ error: 'name taken' }, 409) : json({ error: 'name not allowed' }, 422);
+
+// Gives the player this name if nobody active holds it. A holder idle for NAME_RELEASE_MS loses it: their
+// key is parked as "released:<id>" so the unique index stops blocking, and they're asked for a new name next time.
+async function claimName(env: Env, playerId: string, name: string): Promise<Claim> {
+  if (!isAllowedName(name)) return 'blocked';
+  const key = nameKey(name);
+  const now = Date.now();
+  const holder = await env.DB.prepare('SELECT player_id AS playerId, last_seen AS lastSeen FROM players WHERE name_key = ?')
+    .bind(key)
+    .first<{ playerId: string; lastSeen: number }>();
+  if (holder && holder.playerId !== playerId) {
+    if (holder.lastSeen > now - NAME_RELEASE_MS) return 'taken';
+    await env.DB.prepare("UPDATE players SET name_key = 'released:' || player_id WHERE player_id = ?")
+      .bind(holder.playerId)
+      .run();
+  }
+  try {
+    await env.DB.prepare(
+      `INSERT INTO players (player_id, name, name_key, last_seen) VALUES (?, ?, ?, ?)
+       ON CONFLICT (player_id) DO UPDATE SET name = excluded.name, name_key = excluded.name_key, last_seen = excluded.last_seen`,
+    )
+      .bind(playerId, name, key, now)
+      .run();
+  } catch (error) {
+    // Two players claiming the same name at once: the unique index lets only one through.
+    if (String(error).includes('UNIQUE')) return 'taken';
+    throw error;
+  }
+  return 'ok';
+}
+
+async function saveName(env: Env, request: Request) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const name = cleanName(body?.name);
   const playerId = body?.playerId;
   if (!isPlayerId(playerId) || !name) return json({ error: 'invalid name' }, 400);
-  await env.DB.prepare('UPDATE attempts SET name = ? WHERE player_id = ?').bind(name, playerId).run();
-  return json({ name });
+  const claim = await claimName(env, playerId, name);
+  return claim === 'ok' ? json({ name }) : claimError(claim);
+}
+
+// A first submission registers the name it carries; later ones keep the stored name and refresh last_seen.
+async function ensurePlayer(env: Env, playerId: string, name: string): Promise<Claim> {
+  const player = await env.DB.prepare('SELECT name_key AS nameKey FROM players WHERE player_id = ?')
+    .bind(playerId)
+    .first<{ nameKey: string }>();
+  if (!player) return claimName(env, playerId, name);
+  if (player.nameKey.startsWith('released:')) return 'taken';
+  await env.DB.prepare('UPDATE players SET last_seen = ? WHERE player_id = ?').bind(Date.now(), playerId).run();
+  return 'ok';
 }
 
 async function submitScore(env: Env, request: Request) {
@@ -104,6 +146,9 @@ async function submitScore(env: Env, request: Request) {
   const state = replay(puzzleFor(submission.day), submission.actions);
   if (!state) return json({ error: 'illegal action' }, 422);
   if (state.status === 'playing') return json({ error: 'game not finished' }, 422);
+
+  const claim = await ensurePlayer(env, submission.playerId, submission.name);
+  if (claim !== 'ok') return claimError(claim);
 
   await env.DB.prepare(INSERT_ATTEMPT)
     .bind(
@@ -129,7 +174,7 @@ export default {
     const board = pathname.match(/^\/api\/leaderboard\/(-?\d+)$/);
     if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
-    if (pathname === '/api/name' && request.method === 'POST') return rename(env, request);
+    if (pathname === '/api/name' && request.method === 'POST') return saveName(env, request);
     return json({ error: 'not found' }, 404);
   },
 };
