@@ -13,6 +13,7 @@ import {
   STANDING,
   TOP,
   VIEWER_STANDING,
+  isSameResult,
   splitTop,
   type Listed,
 } from './ranking';
@@ -179,12 +180,18 @@ async function submitScore(env: Env, request: Request) {
   // up to 4 held. Balance is rebuilt from created_at of today's rows.
   const rows = (
     await env.DB.prepare(
-      'SELECT attempt, created_at AS createdAt FROM attempts WHERE player_id = ? AND day = ? ORDER BY attempt',
+      'SELECT attempt, eaten, best_combo AS bestCombo, status, created_at AS createdAt FROM attempts WHERE player_id = ? AND day = ? ORDER BY attempt',
     )
       .bind(submission.playerId, submission.day)
-      .all<{ attempt: number; createdAt: number }>()
+      .all<{ attempt: number; eaten: number; bestCombo: number; status: string; createdAt: number }>()
   ).results ?? [];
-  const alreadySaved = rows.some((row) => row.attempt === submission.attempt);
+  const saved = rows.find((row) => row.attempt === submission.attempt);
+  const alreadySaved = saved !== undefined;
+  // Same number, different result: not a resend but a new play under a reused number. Refuse it
+  // instead of letting INSERT OR IGNORE drop it, so the client resyncs and sends it as the next one.
+  if (saved && !isSameResult(saved, POT_SIZE - state.remaining, state.bestCombo, state.status)) {
+    return json({ error: 'attempt taken', attempt: submission.attempt }, 409);
+  }
   if (!alreadySaved) {
     const usedNumbers = rows.map((row) => row.attempt);
     const usedAt = rows.map((row) => row.createdAt);

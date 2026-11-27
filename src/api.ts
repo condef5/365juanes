@@ -17,11 +17,21 @@ export class AttemptOrderError extends Error {
   }
 }
 
+/** The server already holds this attempt number with a different result; this phone's copy of today is stale. */
+export class AttemptTakenError extends Error {
+  constructor(readonly attempt: number) {
+    super(`attempt ${attempt} already saved with another result`);
+  }
+}
+
 async function apiErrorFrom(response: Response): Promise<Error> {
   const body = (await response.json().catch(() => ({}))) as { error?: string; next?: number };
   if (body.error === 'name taken') return new NameError('taken');
   if (body.error === 'name not allowed') return new NameError('blocked');
   if (body.error === 'attempt out of order' && typeof body.next === 'number') return new AttemptOrderError(body.next);
+  if (body.error === 'attempt taken' && typeof (body as { attempt?: number }).attempt === 'number') {
+    return new AttemptTakenError((body as { attempt: number }).attempt);
+  }
   return new Error(`${response.url} ${response.status}`);
 }
 

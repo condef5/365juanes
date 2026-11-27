@@ -1,6 +1,6 @@
 import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
-import { AttemptOrderError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
+import { AttemptOrderError, AttemptTakenError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
 import { submissionAttemptNumber } from '../engine/windows';
@@ -9,7 +9,7 @@ import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
 import { CloseIcon, HelpIcon, PlayerIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
-import { type DayResult, type HintId, storage } from '../storage';
+import { type DayResult, type HintId, storage, withSavedAttempt } from '../storage';
 import { normalizeCode } from '../transfer';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
@@ -131,6 +131,7 @@ export function App() {
     const { finished } = summarize(game.puzzle, play, { reserved });
     let sent = 0;
     let resynced = false;
+    let retaken = false;
     try {
       while (sent < finished.length) {
         try {
@@ -147,18 +148,15 @@ export function App() {
           });
           sent++;
           saveResult({ submitted: reserved + sent, rank: response.rank, total: response.total });
-          if (today?.day === day && !usedNumbers.includes(attempt)) {
-            const usedAt = [...(today.usedAt ?? []), Date.now()];
-            const nextNumbers = [...usedNumbers, attempt].sort((a, b) => a - b);
-            storage.setServerToday({
-              ...today,
-              attempts: nextNumbers.length,
-              lastAttempt: Math.max(today.lastAttempt ?? 0, attempt),
-              usedAt,
-              usedNumbers: nextNumbers,
-            });
-          }
+          storage.setServerToday(withSavedAttempt(today, day, attempt, Date.now()));
         } catch (error) {
+          // This phone's copy of today is behind the server: reload it and send the same play again.
+          if (error instanceof AttemptTakenError && !retaken) {
+            retaken = true;
+            const stats = await fetchStats(playerId());
+            storage.setServerToday(stats.today);
+            continue;
+          }
           // The server lost or never got earlier attempts: every finished play is on this phone, so resend from there.
           if (!(error instanceof AttemptOrderError) || resynced || error.next > reserved + sent) throw error;
           resynced = true;
@@ -274,6 +272,12 @@ export function App() {
           usedNumbers: stats.today.usedNumbers ?? [],
           attempts: stats.today.attempts,
         });
+        // Finished plays this phone has that the server lacks (an older build sent them under a
+        // reused number and they were dropped): send them now, replayed and checked as usual.
+        const onServer = stats.today.usedNumbers?.length ?? stats.today.attempts;
+        if (playerName() && game.summary().reserved + localFinished > onServer) {
+          submitPending(playerName()).catch(() => {});
+        }
       })
       .catch(() => {});
     addEventListener('pointerdown', preload, { once: true });

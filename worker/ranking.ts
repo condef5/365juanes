@@ -68,6 +68,11 @@ export const INSERT_ATTEMPT = `INSERT OR IGNORE INTO attempts
 // a name someone else may now hold.
 export const RELEASE_PLAYER = `UPDATE players SET name = ?, name_key = 'released:' || player_id WHERE player_id = ?`;
 
+/** A resend of a saved attempt replays to the same result; anything else is a different play. */
+export function isSameResult(saved: { eaten: number; bestCombo: number; status: string }, eaten: number, bestCombo: number, status: string) {
+  return saved.eaten === eaten && saved.bestCombo === bestCombo && saved.status === status;
+}
+
 export type Listed = { you: number; position: number; rank: number };
 
 // Rows come back as the cutoff group plus, maybe, the viewer below it; SQLite booleans arrive as 0/1.

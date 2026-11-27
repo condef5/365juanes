@@ -50,6 +50,27 @@ export type TodaySnapshot = {
   usedNumbers?: number[];
 };
 
+/**
+ * This device's copy of today's server rows after the server saved `attempt` at `at`.
+ * With no copy for this day (a new player's stats request 404s until their first save),
+ * it starts from an empty day: leaving it unset made every later play reuse number 1,
+ * which the server took as a resend of attempt 1 and silently dropped.
+ */
+export function withSavedAttempt(snap: TodaySnapshot | null, day: number, attempt: number, at: number): TodaySnapshot {
+  const base: TodaySnapshot =
+    snap?.day === day ? snap : { day, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [], usedNumbers: [] };
+  const numbers = base.usedNumbers ?? [];
+  if (numbers.includes(attempt)) return base;
+  const usedNumbers = [...numbers, attempt].sort((a, b) => a - b);
+  return {
+    ...base,
+    attempts: usedNumbers.length,
+    lastAttempt: Math.max(base.lastAttempt ?? 0, attempt),
+    usedAt: [...(base.usedAt ?? []), at],
+    usedNumbers,
+  };
+}
+
 
 const count = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;

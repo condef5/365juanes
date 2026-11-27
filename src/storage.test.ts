@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { type DayResult, parseHistory, statsFrom } from './storage';
+import { submissionAttemptNumber } from './engine/windows';
+import { type DayResult, parseHistory, statsFrom, type TodaySnapshot, withSavedAttempt } from './storage';
 
 const played = (eaten: number): DayResult => ({ eaten, bestCombo: 1, attempts: 1, submitted: 0, status: 'complete' });
 
@@ -26,4 +27,29 @@ test('reads days saved by older builds without producing NaN', () => {
   expect(history[1]).toEqual({ eaten: 0, bestCombo: 2, attempts: 1, submitted: 0, status: 'blocked' });
   expect(statsFrom(history, 2).bestEaten).toBe(80);
   expect(parseHistory(null)).toEqual({});
+});
+
+// A new player has no server copy of today until their first save (stats 404s), like luis on day 3:
+// his second play went out as attempt 1 again and the server dropped its 246.
+test('a new player\'s second play is sent as attempt 2, not as a resend of attempt 1', () => {
+  let snap: TodaySnapshot | null = null;
+  const sentNumbers: number[] = [];
+  for (const [index, at] of [[0, 1000], [1, 2000]] as const) {
+    // submitPending resends every finished play from the first one.
+    for (let i = 0; i <= index; i++) {
+      const attempt = submissionAttemptNumber(i, 0, snap?.usedNumbers ?? [])!;
+      if (i === index) sentNumbers.push(attempt);
+      snap = withSavedAttempt(snap, 3, attempt, at);
+    }
+  }
+  expect(sentNumbers).toEqual([1, 2]);
+  expect(snap!.usedNumbers).toEqual([1, 2]);
+  expect(snap!.usedAt).toEqual([1000, 2000]);
+});
+
+test('a stale copy from yesterday is replaced, and a resend changes nothing', () => {
+  const yesterday: TodaySnapshot = { day: 2, attempts: 3, lastAttempt: 3, eaten: 9, bestCombo: 1, status: 'blocked', usedAt: [1, 2, 3], usedNumbers: [1, 2, 3] };
+  const today = withSavedAttempt(yesterday, 3, 1, 50);
+  expect(today).toMatchObject({ day: 3, attempts: 1, lastAttempt: 1, usedAt: [50], usedNumbers: [1] });
+  expect(withSavedAttempt(today, 3, 1, 99)).toBe(today);
 });
