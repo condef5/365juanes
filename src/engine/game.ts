@@ -232,10 +232,10 @@ function burn(state: GameState, cell: number): GameState | null {
   if (cleared.length === 0) return null;
   const board = [...state.board];
   for (const c of cleared) board[c] = null;
+  // Burns only clear space; line clears are what count as eaten.
   return {
     ...state,
     board,
-    remaining: state.remaining - cleared.length,
     inventory: { ...state.inventory, chili: state.inventory.chili - 1 },
     turns: [...state.turns, { kind: 'chili', cells, boardBeforeClear: state.board, cleared }],
   };

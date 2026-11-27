@@ -31,16 +31,16 @@ export function Board(props: { game: DailyGame }) {
 
   const floatAt = createMemo(() => {
     const turn = game.clearing();
-    if (!turn || turn.cleared.length === 0) return null;
+    // Charapita burns clear space but are not eaten, so they get no +N float.
+    if (!turn || turn.kind !== 'place' || turn.cleared.length === 0) return null;
     const avg = (pick: (c: number) => number) =>
       turn.cleared.reduce((sum, c) => sum + pick(c), 0) / turn.cleared.length;
     return {
       x: `${((avg((c) => c % BOARD_SIZE) + 0.5) / BOARD_SIZE) * 100}%`,
       y: `${((avg((c) => Math.floor(c / BOARD_SIZE)) + 0.5) / BOARD_SIZE) * 100}%`,
       label: `+${turn.cleared.length}`,
-      chili: turn.kind === 'chili',
-      combo: turn.kind === 'place' ? turn.combo : 0,
-      lines: turn.kind === 'place' ? turn.lines : 0,
+      combo: turn.combo,
+      lines: turn.lines,
     };
   });
 
@@ -146,7 +146,7 @@ export function Board(props: { game: DailyGame }) {
     <div
       ref={(el) => { boardEl = el; }}
       class="board"
-      data-shake={floatAt()?.chili || (floatAt()?.combo ?? 0) >= 3 ? 'true' : 'false'}
+      data-shake={game.clearing()?.kind === 'chili' || (floatAt()?.combo ?? 0) >= 3 ? 'true' : 'false'}
       data-chili={game.chiliArmed() ? '' : undefined}
       onPointerMove={movePointer}
       onPointerUp={release}
@@ -209,7 +209,7 @@ export function Board(props: { game: DailyGame }) {
       <Show when={floatAt()}>
         {(f) => (
           <div class="float-score" style={{ '--x': f().x, '--y': f().y }}>
-            <div class={['text-2xl', f().chili ? 'text-danger' : 'text-accent']}>{f().label}</div>
+            <div class="text-2xl text-accent">{f().label}</div>
             <Show when={f().combo > 1 || f().lines > 1}>
               <div class="text-sm text-accent">
                 {f().combo > 1 ? `COMBO x${f().combo}` : ''}

@@ -130,15 +130,26 @@ describe('placing pieces', () => {
 });
 
 describe('items', () => {
-  test('a chili burns the 3x3 area around a cell and eats what was there', () => {
+  test('a chili burns the 3x3 area around a cell without eating what was there', () => {
     expect(chiliArea(at(0, 0))).toEqual([at(0, 0), at(0, 1), at(1, 0), at(1, 1)]);
     const puzzle = puzzleOf(piece(0, 1), piece(2, 3));
     let state = applyAction(initialState(), puzzle, h(at(0, 0)))!;
     state = applyAction(state, puzzle, { type: 'chili', cell: at(1, 1) })!;
     expect(state.board.every((c) => c === null)).toBe(true);
-    expect(state.remaining).toBe(POT_SIZE - 2);
+    expect(state.remaining).toBe(POT_SIZE);
     expect(state.inventory.chili).toBe(STARTING_KIT.chili - 1);
     expect(state.pieceIndex).toBe(1);
+  });
+
+  test('burning dishes does not empty the pot', () => {
+    const puzzle = puzzleOf(piece(0, 1), piece(2, 3));
+    const nearlyDone = { ...initialState(), remaining: 2 };
+    let state = applyAction(nearlyDone, puzzle, h(at(0, 0)))!;
+    expect(state.remaining).toBe(2);
+    state = applyAction(state, puzzle, { type: 'chili', cell: at(1, 1) })!;
+    expect(state.board.every((c) => c === null)).toBe(true);
+    expect(state.remaining).toBe(2);
+    expect(state.status).toBe('playing');
   });
 
   test('a chili on an empty area is rejected and not spent', () => {
