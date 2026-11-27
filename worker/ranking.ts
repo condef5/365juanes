@@ -68,10 +68,17 @@ export const INSERT_ATTEMPT = `INSERT OR IGNORE INTO attempts
 // a name someone else may now hold.
 export const RELEASE_PLAYER = `UPDATE players SET name = ?, name_key = 'released:' || player_id WHERE player_id = ?`;
 
-/** A resend of a saved attempt replays to the same result; anything else is a different play. */
-export function isSameResult(saved: { eaten: number; bestCombo: number; status: string }, eaten: number, bestCombo: number, status: string) {
-  return saved.eaten === eaten && saved.bestCombo === bestCombo && saved.status === status;
+/**
+ * A resend of a saved attempt replays to the same juanes and status; anything else is a different play.
+ * best_combo is left out on purpose: a row repaired by hand may lack it, and the resend then fills it in.
+ */
+export function isSameResult(saved: { eaten: number; status: string }, eaten: number, status: string) {
+  return saved.eaten === eaten && saved.status === status;
 }
+
+// A verified resend may carry a higher combo than a hand-repaired row; keep the higher one.
+export const RAISE_BEST_COMBO = `UPDATE attempts SET best_combo = ?4
+  WHERE player_id = ?1 AND day = ?2 AND attempt = ?3 AND best_combo < ?4`;
 
 export type Listed = { you: number; position: number; rank: number };
 

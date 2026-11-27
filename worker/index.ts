@@ -14,6 +14,7 @@ import {
   TOP,
   VIEWER_STANDING,
   isSameResult,
+  RAISE_BEST_COMBO,
   splitTop,
   type Listed,
 } from './ranking';
@@ -189,7 +190,7 @@ async function submitScore(env: Env, request: Request) {
   const alreadySaved = saved !== undefined;
   // Same number, different result: not a resend but a new play under a reused number. Refuse it
   // instead of letting INSERT OR IGNORE drop it, so the client resyncs and sends it as the next one.
-  if (saved && !isSameResult(saved, POT_SIZE - state.remaining, state.bestCombo, state.status)) {
+  if (saved && !isSameResult(saved, POT_SIZE - state.remaining, state.status)) {
     return json({ error: 'attempt taken', attempt: submission.attempt }, 409);
   }
   if (!alreadySaved) {
@@ -214,6 +215,9 @@ async function submitScore(env: Env, request: Request) {
       Date.now(),
     )
     .run();
+  if (saved && state.bestCombo > saved.bestCombo) {
+    await env.DB.prepare(RAISE_BEST_COMBO).bind(submission.playerId, submission.day, submission.attempt, state.bestCombo).run();
+  }
   const standing = await env.DB.prepare(STANDING).bind(submission.day, submission.playerId).first<SubmitResponse>();
   return json(standing);
 }
