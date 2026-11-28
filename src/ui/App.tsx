@@ -1,9 +1,9 @@
 import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
-import { AttemptOrderError, AttemptTakenError, fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
+import { fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
-import { submissionAttemptNumber } from '../engine/windows';
+import { sendPendingPlays } from '../sync';
 import { summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
 import { shareText } from '../share';
@@ -129,46 +129,37 @@ export function App() {
     const play = storage.play(day);
     const reserved = game.summary().reserved;
     const { finished } = summarize(game.puzzle, play, { reserved });
-    let sent = 0;
-    let resynced = false;
-    let retaken = false;
     try {
-      while (sent < finished.length) {
-        try {
+      await sendPendingPlays({
+        play: play.slice(0, finished.length),
+        reserved,
+        usedNumbers: () => {
           const today = storage.serverToday();
-          const usedNumbers = today?.day === day ? (today.usedNumbers ?? []) : [];
-          const attempt = submissionAttemptNumber(sent, reserved, usedNumbers);
-          if (attempt === null) break;
-          const response = await submitScore({
-            playerId: playerId(),
-            name,
-            day,
-            attempt,
-            actions: play[sent]!,
-          });
-          sent++;
+          return today?.day === day ? (today.usedNumbers ?? []) : [];
+        },
+        send: (attempt, actions) => submitScore({ playerId: playerId(), name, day, attempt, actions: [...actions] }),
+        refresh: async () => storage.setServerToday((await fetchStats(playerId())).today),
+        onSent: (attempt, sent, response) => {
           saveResult({ submitted: reserved + sent, rank: response.rank, total: response.total });
-          storage.setServerToday(withSavedAttempt(today, day, attempt, Date.now()));
-        } catch (error) {
-          // This phone's copy of today is behind the server: reload it and send the same play again.
-          if (error instanceof AttemptTakenError && !retaken) {
-            retaken = true;
-            const stats = await fetchStats(playerId());
-            storage.setServerToday(stats.today);
-            continue;
-          }
-          // The server lost or never got earlier attempts: every finished play is on this phone, so resend from there.
-          if (!(error instanceof AttemptOrderError) || resynced || error.next > reserved + sent) throw error;
-          resynced = true;
-          sent = error.next - 1 - reserved;
-          if (sent < 0) throw error;
-        }
-      }
+          storage.setServerToday(withSavedAttempt(storage.serverToday(), day, attempt, Date.now()));
+        },
+      });
     } catch (error) {
       // The saved name was taken over (its 30 days ran out) or refused: forget it so the form asks again.
       if (error instanceof NameError) setName('');
       throw error;
     }
+  }
+
+  // Never fail silently: a finished play that the server refused stays on this phone and retries on reload.
+  function warnUnsaved(error: unknown) {
+    if (error instanceof NameError) {
+      toast('Elige otro nombre', { description: 'Tu nombre ya no está disponible para el ranking.' });
+      return;
+    }
+    toast('No se pudo guardar tu resultado', {
+      description: 'Sigue en este teléfono. Recarga la página para reintentar.',
+    });
   }
 
   // Claims or changes the name on the server, then sends any finished attempt that was waiting for it.
@@ -198,11 +189,7 @@ export function App() {
     teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete', lastWindow));
     setTimeout(() => setResultsOpen(true), 700);
     if (playerName()) {
-      submitPending(playerName()).catch((error) => {
-        if (error instanceof NameError) {
-          toast('Elige otro nombre', { description: 'Tu nombre ya no está disponible para el ranking.' });
-        }
-      });
+      submitPending(playerName()).catch(warnUnsaved);
     }
   }
 
@@ -276,7 +263,7 @@ export function App() {
         // reused number and they were dropped): send them now, replayed and checked as usual.
         const onServer = stats.today.usedNumbers?.length ?? stats.today.attempts;
         if (playerName() && game.summary().reserved + localFinished > onServer) {
-          submitPending(playerName()).catch(() => {});
+          submitPending(playerName()).catch(warnUnsaved);
         }
       })
       .catch(() => {});
