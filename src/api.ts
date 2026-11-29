@@ -59,11 +59,22 @@ export async function fetchFreeLeaderboard(playerId: string): Promise<FreeLeader
   return response.json();
 }
 
+export async function startFreeRun(playerId: string, seed: number): Promise<{ ticket: string; issuedAt: number }> {
+  const response = await fetch('/api/free/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playerId, seed }),
+  });
+  if (!response.ok) throw new Error(`free start ${response.status}`);
+  return response.json();
+}
+
 export async function submitFreeScore(input: {
   playerId: string;
   name: string;
   seed: number;
   actions: readonly Action[];
+  ticket?: string;
 }): Promise<FreeSubmitResponse> {
   const response = await fetch('/api/free/scores', {
     method: 'POST',

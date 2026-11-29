@@ -16,11 +16,19 @@ export function replayFinishedFree(run: FreeRun | null): { run: FreeRun; eaten: 
   return { run, eaten: eaten(state), pieces: state.pieceIndex };
 }
 
+/** Keep a start ticket that lived on the other copy of the same seed. */
+export function withTicketFrom(run: FreeRun, other: FreeRun | null): FreeRun {
+  if (run.ticket || !other?.ticket || other.seed !== run.seed) return run;
+  return { ...run, ticket: other.ticket };
+}
+
 /** Pick the finished free run that should be sent to the server, if any. */
 export function resolveFreePending(pending: FreeRun | null, current: FreeRun | null): FreeRun | null {
   const a = replayFinishedFree(pending);
   const b = replayFinishedFree(current);
-  if (!a) return b?.run ?? null;
-  if (!b) return a.run;
-  return b.eaten >= a.eaten ? b.run : a.run;
+  if (!a) return b ? withTicketFrom(b.run, pending) : null;
+  if (!b) return withTicketFrom(a.run, current);
+  const chosen = b.eaten >= a.eaten ? b.run : a.run;
+  const other = chosen === b.run ? a.run : b.run;
+  return withTicketFrom(chosen, other);
 }

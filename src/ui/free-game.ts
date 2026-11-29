@@ -19,6 +19,7 @@ import {
   turnedPlacement,
 } from '../engine/game';
 import { click, comboChime, play } from '../sound';
+import { startFreeRun } from '../api';
 import { isFreeNewRecord, replayFinishedFree } from '../free-sync';
 import { type FreeBest, type FreeRun, storage } from '../storage';
 import { CLEAR_ANIMATION_MS } from './daily-game';
@@ -30,6 +31,7 @@ export type FreeRunEnd = {
   state: GameState;
   previousBest: number | null;
   isNewRecord: boolean;
+  ticket?: string;
 };
 
 function restoreFreeRun(): { run: FreeRun; state: GameState } {
@@ -96,6 +98,27 @@ export function createFreeGame(events: {
   const finished = createMemo(() => state().status !== 'playing' && clearing() === null);
   const busy = () => clearing() !== null || state().status !== 'playing' || latestState.status !== 'playing';
 
+  function attachTicket(seed: number, ticket: string) {
+    if (latestRun.seed !== seed || latestRun.ticket) return;
+    const updated: FreeRun = { ...latestRun, ticket };
+    latestRun = updated;
+    setRun(updated);
+    storage.setFreeRun(updated);
+  }
+
+  async function requestTicketIfNeeded() {
+    const current = latestRun;
+    if (current.ticket || current.actions.length > 0) return;
+    try {
+      const { ticket } = await startFreeRun(storage.playerId(), current.seed);
+      attachTicket(current.seed, ticket);
+    } catch {
+      // Play without a ticket; a finish stays on this phone and does not enter the ranking.
+    }
+  }
+
+  void requestTicketIfNeeded();
+
   function reject(cells: readonly number[]) {
     click('invalid');
     setRejected(cells);
@@ -123,7 +146,11 @@ export function createFreeGame(events: {
   function commit(action: Action): { state: GameState; run: FreeRun } | null {
     const next = applyAction(latestState, freePuzzle(latestRun.seed), action);
     if (!next) return null;
-    const updatedRun: FreeRun = { seed: latestRun.seed, actions: [...latestRun.actions, action] };
+    const updatedRun: FreeRun = {
+      seed: latestRun.seed,
+      actions: [...latestRun.actions, action],
+      ...(latestRun.ticket ? { ticket: latestRun.ticket } : {}),
+    };
     latestRun = updatedRun;
     latestState = next;
     setRun(updatedRun);
@@ -153,6 +180,7 @@ export function createFreeGame(events: {
       state: next,
       previousBest: prev,
       isNewRecord,
+      ...(finishedRun.ticket ? { ticket: finishedRun.ticket } : {}),
     });
   }
 
@@ -181,6 +209,7 @@ export function createFreeGame(events: {
     setRun(fresh);
     setState(freshState);
     storage.setFreeRun(fresh);
+    void requestTicketIfNeeded();
   }
 
   function rotate() {

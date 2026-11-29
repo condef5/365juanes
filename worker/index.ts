@@ -25,6 +25,7 @@ import type {
   SubmitResponse,
 } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey, RELEASED_NAME } from '../src/names';
+import { gateFinishedFreeSubmit, issueFreeStart } from './free-scores';
 import { issueCode, loadStats, redeemCode } from './transfer';
 import {
   FREE_STANDING,
@@ -44,14 +45,14 @@ import {
 } from './ranking';
 
 // DEV comes from .dev.vars, which only `wrangler dev` reads, so production never has it.
-type Env = { DB: D1Database; DEV?: string };
+type Env = { DB: D1Database; DEV?: string; FREE_TICKET_SECRET?: string };
 
 // Cloudflare geolocates every request by IP; only the city name is kept.
 const cityOf = (request: Request) =>
   ((request as { cf?: IncomingRequestCfProperties }).cf?.city as string | undefined) ?? null;
 
 type Submission = { playerId: string; name: string; day: number; attempt: number; actions: Action[] };
-type FreeSubmission = { playerId: string; name: string; seed: number; actions: Action[] };
+type FreeSubmission = { playerId: string; name: string; seed: number; actions: Action[]; ticket?: string };
 
 const isCell = (cell: unknown): cell is number =>
   typeof cell === 'number' && Number.isInteger(cell) && cell >= 0 && cell < CELL_COUNT;
@@ -90,18 +91,19 @@ function parseSubmission(body: unknown): Submission | null {
 
 function parseFreeSubmission(body: unknown): FreeSubmission | null {
   if (typeof body !== 'object' || body === null) return null;
-  const { playerId, name, seed, actions } = body as Record<string, unknown>;
+  const { playerId, name, seed, actions, ticket } = body as Record<string, unknown>;
   const clean = cleanName(name);
   if (!isPlayerId(playerId) || !clean) return null;
   if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || seed > 0xffffffff) return null;
   if (!Array.isArray(actions) || actions.length === 0 || actions.length > MAX_FREE_ACTIONS) return null;
+  if (ticket !== undefined && (typeof ticket !== 'string' || ticket.length === 0 || ticket.length > 256)) return null;
   const parsed: Action[] = [];
   for (const raw of actions) {
     const action = parseAction(raw);
     if (!action) return null;
     parsed.push(action);
   }
-  return { playerId, name: clean, seed, actions: parsed };
+  return { playerId, name: clean, seed, actions: parsed, ...(ticket ? { ticket } : {}) };
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -283,6 +285,13 @@ async function submitScore(env: Env, request: Request) {
   return json(standing);
 }
 
+async function startFree(env: Env, request: Request) {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const result = await issueFreeStart(env, body?.playerId, body?.seed, Date.now());
+  if (!result.ok) return json({ error: result.error }, result.status);
+  return json({ ticket: result.ticket, issuedAt: result.issuedAt });
+}
+
 async function submitFreeScore(env: Env, request: Request) {
   const submission = parseFreeSubmission(await request.json().catch(() => null));
   if (!submission) return json({ error: 'invalid submission' }, 400);
@@ -292,10 +301,35 @@ async function submitFreeScore(env: Env, request: Request) {
   if (!state) return json({ error: 'illegal action' }, 422);
   if (state.status === 'playing') return json({ error: 'game not finished' }, 422);
 
+  const gate = await gateFinishedFreeSubmit(env, {
+    playerId: submission.playerId,
+    seed: submission.seed,
+    ticket: submission.ticket,
+    actions: submission.actions,
+    ip: clientIp(request),
+    now: Date.now(),
+  });
+  if ('error' in gate) return json({ error: gate.error }, gate.status);
+
+  const runEaten = countEaten(state);
+  if (!gate.ranked) {
+    const standing = await env.DB.prepare(FREE_STANDING)
+      .bind(submission.playerId)
+      .first<{ eaten: number; pieces: number; rank: number; total: number }>();
+    return json({
+      eaten: runEaten,
+      bestEaten: standing?.eaten ?? runEaten,
+      rank: standing?.rank ?? 0,
+      total: standing?.total ?? 0,
+      improved: false,
+      ranked: false,
+      reason: gate.reason,
+    } satisfies FreeSubmitResponse);
+  }
+
   const claim = await ensurePlayer(env, submission.playerId, submission.name);
   if (claim !== 'ok') return claimError(claim);
 
-  const runEaten = countEaten(state);
   const existing = await env.DB.prepare('SELECT eaten FROM free_best WHERE player_id = ?')
     .bind(submission.playerId)
     .first<{ eaten: number }>();
@@ -314,6 +348,7 @@ async function submitFreeScore(env: Env, request: Request) {
     rank: standing?.rank ?? 1,
     total: standing?.total ?? 1,
     improved,
+    ranked: true,
   } satisfies FreeSubmitResponse);
 }
 
@@ -362,6 +397,7 @@ export default {
     if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
     if (pathname === '/api/hall' && request.method === 'GET') return hall(env, request);
     if (pathname === '/api/free/leaderboard' && request.method === 'GET') return freeLeaderboard(env, request);
+    if (pathname === '/api/free/start' && request.method === 'POST') return startFree(env, request);
     if (pathname === '/api/free/scores' && request.method === 'POST') return submitFreeScore(env, request);
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
     if (pathname === '/api/name' && request.method === 'POST') return saveName(env, request);

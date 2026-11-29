@@ -42,6 +42,8 @@ export type GameMode = 'daily' | 'free';
 export type FreeRun = {
   seed: number;
   actions: Action[];
+  /** HMAC start ticket from the server; kept on the run so a reload can still submit it. */
+  ticket?: string;
 };
 
 export type FreeBest = {
@@ -123,6 +125,17 @@ export function parseHintsSeen(raw: unknown): HintsSeen {
   return seen;
 }
 
+export function parseFreeRun(raw: unknown): FreeRun | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { seed, actions, ticket } = raw as Record<string, unknown>;
+  if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || !Array.isArray(actions)) return null;
+  return {
+    seed,
+    actions: actions as Action[],
+    ...(typeof ticket === 'string' && ticket.length > 0 ? { ticket } : {}),
+  };
+}
+
 export const storage = {
   playerId(): string {
     const existing = read<string | null>('player-id', null);
@@ -165,11 +178,7 @@ export const storage = {
   mode: (): GameMode => (read<string>('mode', 'daily') === 'free' ? 'free' : 'daily'),
   setMode: (mode: GameMode) => write('mode', mode),
   freeRun(): FreeRun | null {
-    const raw = read<unknown>('free-run', null);
-    if (typeof raw !== 'object' || raw === null) return null;
-    const { seed, actions } = raw as Record<string, unknown>;
-    if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || !Array.isArray(actions)) return null;
-    return { seed, actions: actions as Action[] };
+    return parseFreeRun(read<unknown>('free-run', null));
   },
   setFreeRun: (run: FreeRun | null) => write('free-run', run),
   freeBest(): FreeBest | null {
@@ -185,11 +194,7 @@ export const storage = {
   },
   setFreeBest: (best: FreeBest | null) => write('free-best', best),
   freePending(): FreeRun | null {
-    const raw = read<unknown>('free-pending', null);
-    if (typeof raw !== 'object' || raw === null) return null;
-    const { seed, actions } = raw as Record<string, unknown>;
-    if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || !Array.isArray(actions)) return null;
-    return { seed, actions: actions as Action[] };
+    return parseFreeRun(read<unknown>('free-pending', null));
   },
   setFreePending: (run: FreeRun | null) => write('free-pending', run),
 };

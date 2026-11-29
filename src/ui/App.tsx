@@ -248,9 +248,14 @@ export function App() {
         name,
         seed: pending.seed,
         actions: pending.actions,
+        ticket: pending.ticket,
       });
-      freeGame.updateBest({ eaten: response.bestEaten, rank: response.rank, total: response.total });
       storage.setFreePending(null);
+      if (!response.ranked) {
+        toast('Esta partida no entra al ranking libre');
+        return;
+      }
+      freeGame.updateBest({ eaten: response.bestEaten, rank: response.rank, total: response.total });
     } catch (error) {
       if (error instanceof NameError) setName('');
       throw error;
@@ -295,7 +300,11 @@ export function App() {
       const prevPending = replayFinishedFree(resolveFreePending(storage.freePending(), storage.freeRun()));
       const prevPendingEaten = prevPending?.eaten ?? -1;
       if (eaten(result.state) >= prevPendingEaten) {
-        storage.setFreePending({ seed: result.seed, actions: [...result.actions] });
+        storage.setFreePending({
+          seed: result.seed,
+          actions: [...result.actions],
+          ...(result.ticket ? { ticket: result.ticket } : {}),
+        });
       }
     }
     setTimeout(() => setFreeResultsOpen(true), 700);

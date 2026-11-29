@@ -73,13 +73,19 @@ test('free mode keys stay off the daily history and can be read back', () => {
   };
   try {
     storage.setMode('free');
-    const run = { seed: 99, actions: [{ type: 'place' as const, cell: 0, orientation: 'horizontal' as const }] };
+    const run = {
+      seed: 99,
+      actions: [{ type: 'place' as const, cell: 0, orientation: 'horizontal' as const }],
+      ticket: 'player.99.1.deadbeef',
+    };
     storage.setFreeRun(run);
     storage.setFreePending(run);
     storage.setFreeBest({ eaten: 12, pieces: 8, rank: 3, total: 10 });
     expect(storage.mode()).toBe('free');
     expect(storage.freeRun()).toEqual(run);
     expect(storage.freePending()).toEqual(run);
+    storage.setFreeRun({ seed: 99, actions: run.actions });
+    expect(storage.freeRun()).toEqual({ seed: 99, actions: run.actions });
     expect(storage.freeBest()).toEqual({ eaten: 12, pieces: 8, rank: 3, total: 10 });
     storage.setMode('daily');
     storage.setFreeRun(null);

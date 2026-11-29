@@ -40,10 +40,20 @@ export type FreeLeaderboardResponse = {
   standing: Standing | null;
 };
 
+export type FreeUnrankedReason =
+  | 'no_ticket'
+  | 'invalid_ticket'
+  | 'expired'
+  | 'mismatch'
+  | 'too_fast'
+  | 'rate_limited';
+
 export type FreeSubmitResponse = {
   eaten: number;
   bestEaten: number;
   rank: number;
   total: number;
   improved: boolean;
+  ranked: boolean;
+  reason?: FreeUnrankedReason;
 };
