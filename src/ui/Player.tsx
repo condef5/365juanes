@@ -4,7 +4,8 @@ import { createSignal, Show } from 'solid-js';
 import type { TransferRedeem } from '../api';
 import { clicky } from '../sound';
 import { toast } from '@ui-sdk/solid/toast';
-import { CloseIcon, PlayerIcon } from './icons';
+import type { PwaController } from '../pwa';
+import { BellIcon, BellOffIcon, CheckIcon, CloseIcon, DownloadIcon, PlayerIcon } from './icons';
 import { NameForm } from './NameForm';
 import { DeviceTransfer, RedeemForm, transferErrorText } from './Transfer';
 
@@ -21,6 +22,10 @@ export function Player(props: {
   confirmCode: string | null;
   onConfirmTransfer: () => Promise<void>;
   onCancelConfirm: () => void;
+  pwa?: PwaController;
+  onEnableNotifications?: () => void;
+  onDisableNotifications?: () => void;
+  onInstallApp?: () => void;
 }) {
   const [redeemOverride, setRedeemOverride] = createSignal<boolean | null>(null);
   const confirming = () => !!props.confirmCode && props.open;
@@ -95,6 +100,16 @@ export function Player(props: {
                 onCancel={() => setRedeemOverride(false)}
               />
             </Show>
+            <Show when={props.pwa}>
+              {(pwa) => (
+                <AppAndAlerts
+                  pwa={pwa()}
+                  onEnable={() => props.onEnableNotifications?.()}
+                  onDisable={() => props.onDisableNotifications?.()}
+                  onInstall={() => props.onInstallApp?.()}
+                />
+              )}
+            </Show>
           </div>
         </Show>
         <DialogClose aria-label="Cerrar" class="push" data-shape="round" ref={clicky()}>
@@ -154,5 +169,73 @@ export function PlayerChip(props: { name: string; onClick: () => void }) {
       </span>
       <span class="font-semibold text-accent">Otro dispositivo</span>
     </button>
+  );
+}
+
+function AppAndAlerts(props: {
+  pwa: PwaController;
+  onEnable: () => void;
+  onDisable: () => void;
+  onInstall: () => void;
+}) {
+  const showNotify = () =>
+    props.pwa.needsIosInstall() || (props.pwa.pushSupported() && props.pwa.serverEnabled() !== false);
+  const showInstall = () => props.pwa.canInstall();
+
+  return (
+    <Show when={showNotify() || showInstall()}>
+      <div class="flex flex-col gap-2 rounded-xl bg-surface px-4 py-3">
+        <h3 class="text-sm font-semibold text-ink">Avisos y app</h3>
+        <p class="text-xs text-muted">
+          Recibe un aviso cuando se abran nuevos intentos (00:00, 08:00 y 16:00 hora Lima).
+        </p>
+        <Show when={showNotify()}>
+          <Show
+            when={props.pwa.subscribed()}
+            fallback={
+              <Show
+                when={props.pwa.permission() !== 'denied' || props.pwa.needsIosInstall()}
+                fallback={
+                  <p class="flex items-center gap-1.5 rounded-lg border border-dashed border-line px-3 py-2 text-xs text-muted">
+                    <BellOffIcon size={14} /> Avisos bloqueados en tu navegador. Actívalos desde ajustes del sitio.
+                  </p>
+                }
+              >
+                <Button
+                  type="button"
+                  class="push w-full py-2 text-sm"
+                  data-tone="accent"
+                  disabled={props.pwa.busy()}
+                  ref={clicky()}
+                  onClick={() => props.onEnable()}
+                >
+                  <BellIcon size={16} />
+                  {props.pwa.needsIosInstall() ? 'Instalar para activar avisos' : 'Activar avisos de intentos'}
+                </Button>
+              </Show>
+            }
+          >
+            <div class="flex items-center justify-between gap-2 rounded-lg bg-accent/15 px-3 py-2 ring-1 ring-accent">
+              <span class="flex items-center gap-1.5 text-xs font-semibold text-accent">
+                <CheckIcon size={14} /> Avisos activos
+              </span>
+              <button
+                type="button"
+                class="text-xs font-semibold text-muted hover:text-ink"
+                disabled={props.pwa.busy()}
+                onClick={() => props.onDisable()}
+              >
+                Desactivar
+              </button>
+            </div>
+          </Show>
+        </Show>
+        <Show when={showInstall() && !props.pwa.needsIosInstall()}>
+          <Button type="button" class="push w-full py-2 text-sm" ref={clicky()} onClick={() => props.onInstall()}>
+            <DownloadIcon size={16} /> Instalar app en inicio
+          </Button>
+        </Show>
+      </div>
+    </Show>
   );
 }

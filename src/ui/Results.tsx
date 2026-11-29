@@ -13,11 +13,13 @@ import { msUntilNextWindow } from '../engine/windows';
 import { msUntilNextDay } from '../engine/day';
 import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
+import type { PwaController } from '../pwa';
 import type { DayResult, History } from '../storage';
 import { CloseIcon, InfinityIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
 import { attemptsLeftText, formatCountdown, nextAttemptsWaiting, PLAY_FREE_WHILE_WAITING, retryAttemptsCopy } from './format';
 import { previewAttemptsLeft } from './preview';
 import { AttemptsCountdown } from './Hud';
+import { NotifyPrompt } from './InstallGuide';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
 import { PlayerChip, type PlayerIntent } from './Player';
@@ -41,6 +43,8 @@ export function Results(props: {
   onShare: () => void;
   onShowRanking: () => void;
   onPlayFree?: () => void;
+  pwa?: PwaController;
+  onEnableNotifications?: () => void;
 }) {
   const [countdown, setCountdown] = createSignal(
     /* window-over mid-day uses the next window; the day-over footer uses the next day. */
@@ -175,6 +179,9 @@ export function Results(props: {
                   <Show when={attemptsOver() && !props.summary.dayOver}>
                     <AttemptsCountdown kind={props.summary.countdownKind} reloadWhen capitalize class="py-1" />
                   </Show>
+                  <Show when={attemptsOver() && props.pwa && props.onEnableNotifications}>
+                    <NotifyPrompt pwa={props.pwa!} onEnable={() => props.onEnableNotifications?.()} />
+                  </Show>
                   <Show when={attemptsOver() && props.onPlayFree}>
                     <Button class="push w-full py-2.5 text-sm" data-tone="accent" ref={clicky()} onClick={() => props.onPlayFree?.()}>
                       <InfinityIcon size={16} /> {PLAY_FREE_WHILE_WAITING}
@@ -260,6 +267,9 @@ export function Results(props: {
               <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onShare()}>
                 <ShareIcon size={18} /> Compartir resultado
               </Button>
+              <Show when={props.pwa && props.onEnableNotifications}>
+                <NotifyPrompt pwa={props.pwa!} onEnable={() => props.onEnableNotifications?.()} />
+              </Show>
               <Show when={props.onPlayFree}>
                 <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onPlayFree?.()}>
                   <InfinityIcon size={16} /> Jugar modo libre

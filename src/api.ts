@@ -159,3 +159,33 @@ export async function fetchStats(playerId: string): Promise<PlayerStats> {
   if (!response.ok) throw new Error(`stats ${response.status}`);
   return response.json();
 }
+
+export type PushConfig = { enabled: boolean; publicKey: string | null };
+
+export async function fetchPushConfig(): Promise<PushConfig> {
+  const response = await fetch('/api/push/config');
+  if (!response.ok) throw new Error(`push config ${response.status}`);
+  return response.json();
+}
+
+export async function savePushSubscription(input: {
+  playerId: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}): Promise<void> {
+  const response = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(`push subscribe ${response.status}`);
+}
+
+export async function removePushSubscription(endpoint: string): Promise<void> {
+  const response = await fetch('/api/push/unsubscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint }),
+  });
+  if (!response.ok) throw new Error(`push unsubscribe ${response.status}`);
+}

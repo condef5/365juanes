@@ -37,7 +37,11 @@ function applyDevSkin(useSkin2: boolean) {
 }
 
 // Only rendered under `import.meta.env.DEV`, so none of this reaches the production build.
-export function DevPanel(props: { game: PlayableGame }) {
+export function DevPanel(props: {
+  game: PlayableGame;
+  playerId?: string;
+  onPreviewIosInstall?: () => void;
+}) {
   const [open, setOpen] = createSignal(false);
   const [status, setStatus] = createSignal('');
   const [skin2, setSkin2] = createSignal(readDevSkin());
@@ -61,6 +65,27 @@ export function DevPanel(props: { game: PlayableGame }) {
     if (!response?.ok) return setStatus('No se pudo: ¿corre `bun run dev:server` con .dev.vars?');
     const { name, eaten } = (await response.json()) as { name: string; eaten: number };
     setStatus(`Agregado ${name} con ${eaten} juanes. Abre el ranking para verlo.`);
+  }
+
+  async function testPush() {
+    if (!props.playerId) return;
+    const response = await fetch('/api/dev/test-push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId: props.playerId }),
+    }).catch(() => null);
+    if (!response) return setStatus('No se pudo conectar con `dev:server`.');
+    const body = (await response.json().catch(() => ({}))) as { error?: string; sent?: number };
+    if (!response.ok) {
+      return setStatus(
+        body.error === 'vapid not configured'
+          ? 'Faltan VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en .dev.vars.'
+          : body.error === 'no subscription'
+            ? 'Activa los avisos primero en Tu jugador.'
+            : `Error: ${body.error ?? response.status}`,
+      );
+    }
+    setStatus(`Push enviado (${body.sent ?? 0} dispositivo/s).`);
   }
 
   return (
@@ -111,6 +136,19 @@ export function DevPanel(props: { game: PlayableGame }) {
               label="Agregar persona al ranking libre"
               detail="Aparece en la pestaña Libre con una marca aleatoria"
               onClick={() => addFakePlayer('free')}
+            />
+            <DevAction
+              label="Ver guía de instalación (iOS)"
+              detail="Previsualiza el modal para agregar a inicio en iPhone"
+              onClick={() => {
+                setOpen(false);
+                props.onPreviewIosInstall?.();
+              }}
+            />
+            <DevAction
+              label="Enviar push de prueba"
+              detail="Dispara un Web Push real a tu suscripción actual"
+              onClick={() => void testPush()}
             />
             <DevAction
               label="Reiniciar datos"

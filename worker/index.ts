@@ -1,4 +1,9 @@
-import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/workers-types';
+import type {
+  D1Database,
+  ExecutionContext,
+  IncomingRequestCfProperties,
+  ScheduledController,
+} from '@cloudflare/workers-types';
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { attemptRejection } from '../src/engine/windows';
 import { dayNumber, dayStartUtc } from '../src/engine/day';
@@ -26,7 +31,9 @@ import type {
 } from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey, RELEASED_NAME } from '../src/names';
 import { gateFinishedFreeSubmit, issueFreeStart } from './free-scores';
+import { dispatchWindowNotifications } from './push';
 import { issueCode, loadStats, redeemCode } from './transfer';
+import { fromBase64Url, sendWebPush, type VapidConfig } from './web-push';
 import {
   FREE_STANDING,
   FREE_TOP,
@@ -45,7 +52,23 @@ import {
 } from './ranking';
 
 // DEV comes from .dev.vars, which only `wrangler dev` reads, so production never has it.
-type Env = { DB: D1Database; DEV?: string; FREE_TICKET_SECRET?: string };
+type Env = {
+  DB: D1Database;
+  DEV?: string;
+  FREE_TICKET_SECRET?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+};
+
+function vapidConfig(env: Env): VapidConfig | null {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return null;
+  return {
+    publicKey: env.VAPID_PUBLIC_KEY.trim(),
+    privateKey: env.VAPID_PRIVATE_KEY.trim(),
+    subject: (env.VAPID_SUBJECT || 'mailto:hola@tingo.pe').trim(),
+  };
+}
 
 // Cloudflare geolocates every request by IP; only the city name is kept.
 const cityOf = (request: Request) =>
@@ -389,6 +412,95 @@ async function addFakePlayer(env: Env, opts: { emptied: boolean; free: boolean }
   return json({ name, eaten });
 }
 
+const isPushEndpoint = (value: unknown): value is string => {
+  if (typeof value !== 'string' || value.length < 16 || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+function isValidKey(value: unknown, expectedBytes: number): value is string {
+  if (typeof value !== 'string' || value.length < 10 || value.length > 200) return false;
+  try {
+    return fromBase64Url(value).length === expectedBytes;
+  } catch {
+    return false;
+  }
+}
+
+async function pushConfig(env: Env) {
+  const vapid = vapidConfig(env);
+  return json({ enabled: vapid !== null, publicKey: vapid?.publicKey ?? null });
+}
+
+async function subscribePush(env: Env, request: Request) {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const playerId = body?.playerId;
+  const endpoint = body?.endpoint;
+  const keys = body?.keys as Record<string, unknown> | undefined;
+  const p256dh = keys?.p256dh;
+  const auth = keys?.auth;
+  if (
+    !isPlayerId(playerId) ||
+    !isPushEndpoint(endpoint) ||
+    !isValidKey(p256dh, 65) ||
+    !isValidKey(auth, 16)
+  ) {
+    return json({ error: 'invalid subscription' }, 400);
+  }
+  await env.DB.prepare(
+    `INSERT INTO push_subscriptions (endpoint, player_id, p256dh, auth, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (endpoint) DO UPDATE SET
+       player_id = excluded.player_id,
+       p256dh = excluded.p256dh,
+       auth = excluded.auth`,
+  )
+    .bind(endpoint, playerId, p256dh, auth, Date.now())
+    .run();
+  return json({ ok: true });
+}
+
+async function unsubscribePush(env: Env, request: Request) {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const endpoint = body?.endpoint;
+  if (!isPushEndpoint(endpoint)) return json({ error: 'invalid endpoint' }, 400);
+  await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(endpoint).run();
+  return json({ ok: true });
+}
+
+async function sendTestPush(env: Env, request: Request) {
+  const vapid = vapidConfig(env);
+  if (!vapid) return json({ error: 'vapid not configured' }, 503);
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const playerId = body?.playerId;
+  if (!isPlayerId(playerId)) return json({ error: 'invalid player' }, 400);
+  const rows = (
+    await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE player_id = ?')
+      .bind(playerId)
+      .all<{ endpoint: string; p256dh: string; auth: string }>()
+  ).results ?? [];
+  if (rows.length === 0) return json({ error: 'no subscription' }, 404);
+  const results = await Promise.all(
+    rows.map((sub) =>
+      sendWebPush(
+        sub,
+        {
+          title: '¡Tienes 2 intentos nuevos!',
+          body: 'Notificación de prueba de 365 juanes.',
+          url: '/',
+          tag: 'dev-test',
+        },
+        vapid,
+      ),
+    ),
+  );
+  return json({ sent: results.filter((r) => r.ok).length, results });
+}
+
 // Static files are served by Workers Assets; only /api/* reaches this handler (see run_worker_first).
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -404,12 +516,23 @@ export default {
     if (pathname === '/api/transfer' && request.method === 'POST') return issueTransfer(env, request);
     if (pathname === '/api/transfer/redeem' && request.method === 'POST') return redeemTransfer(env, request);
     if (pathname === '/api/stats' && request.method === 'GET') return playerStats(env, request);
+    if (pathname === '/api/push/config' && request.method === 'GET') return pushConfig(env);
+    if (pathname === '/api/push/subscribe' && request.method === 'POST') return subscribePush(env, request);
+    if (pathname === '/api/push/unsubscribe' && request.method === 'POST') return unsubscribePush(env, request);
     if (env.DEV === '1' && pathname === '/api/dev/fake-player' && request.method === 'POST') {
       return addFakePlayer(env, {
         emptied: searchParams.get('emptied') === '1',
         free: searchParams.get('free') === '1',
       });
     }
+    if (env.DEV === '1' && pathname === '/api/dev/test-push' && request.method === 'POST') {
+      return sendTestPush(env, request);
+    }
     return json({ error: 'not found' }, 404);
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const vapid = vapidConfig(env);
+    if (!vapid) return;
+    ctx.waitUntil(dispatchWindowNotifications(env.DB, vapid));
   },
 };

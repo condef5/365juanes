@@ -15,6 +15,7 @@ import { isGrantRun, replayFinishedFree, resolveFreePending } from '../free-sync
 import { sendPendingPlays } from '../sync';
 import { summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
+import { createPwa } from '../pwa';
 import { shareFreeText, shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
 import {
@@ -34,6 +35,7 @@ import { createDailyGame } from './daily-game';
 import { createFreeGame, type FreeRunEnd } from './free-game';
 import { FreeResults } from './FreeResults';
 import { AttemptsCountdown, Dock, FreeHud, Hint, Hud } from './Hud';
+import { InstallGuide, NotifyPrompt } from './InstallGuide';
 import { Leaderboard, type RankingTab } from './Leaderboard';
 import { Results } from './Results';
 import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
@@ -106,6 +108,55 @@ export function App() {
   const [playerIntent, setPlayerIntent] = createSignal<PlayerIntent>('home');
   const [muted, setMutedSignal] = createSignal(storage.muted());
   const [transferPrompt, setTransferPrompt] = createSignal<string | null>(pendingTransfer);
+  const [installOpen, setInstallOpen] = createSignal(false);
+  const [installPreviewIos, setInstallPreviewIos] = createSignal(false);
+  const pwa = createPwa(playerId);
+
+  function openInstallGuide(forceIos = false) {
+    setInstallPreviewIos(forceIos);
+    setPlayerOpen(false);
+    setResultsOpen(false);
+    setFreeResultsOpen(false);
+    setInstallOpen(true);
+  }
+
+  async function installApp() {
+    const outcome = await pwa.promptInstall();
+    if (outcome === 'ios-guide') {
+      openInstallGuide(false);
+      return;
+    }
+    if (outcome === 'accepted') {
+      toast('¡App instalada!', { description: 'Ya puedes abrir 365 juanes desde tu inicio.' });
+    }
+  }
+
+  async function enableNotifications() {
+    const result = await pwa.enableNotifications(playerId());
+    if (result.status === 'ios-install') {
+      openInstallGuide(false);
+      return;
+    }
+    if (result.status === 'subscribed') {
+      toast('¡Avisos activos!', { description: 'Te avisaremos cuando se abran nuevos intentos.' });
+      return;
+    }
+    if (result.status === 'denied') {
+      toast('Avisos bloqueados', { description: 'Puedes activarlos en los ajustes de tu navegador.' });
+      return;
+    }
+    if (result.status === 'unconfigured') {
+      toast('Avisos aún no disponibles', { description: 'Falta configurar las llaves VAPID en el servidor.' });
+      return;
+    }
+    toast('No se pudieron activar los avisos', { description: 'Inténtalo otra vez en un momento.' });
+  }
+
+  async function disableNotifications() {
+    if (await pwa.disableNotifications()) {
+      toast('Avisos desactivados', { description: 'Ya no enviaremos notificaciones a este dispositivo.' });
+    }
+  }
 
   function switchMode(next: GameMode) {
     if (mode() === next) return;
@@ -175,6 +226,7 @@ export function App() {
     setPlayerName(result.name);
     setHistory(nextHistory);
     storage.setTutorialSeen();
+    await pwa.resyncPlayer(result.playerId);
     if (reload) {
       clearTransferQuery();
       location.reload();
@@ -555,6 +607,9 @@ export function App() {
                     <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen capitalize />
                   </Show>
                   <Show when={(previewAttemptsLeft() !== null ? previewAttemptsLeft() === 0 : game.summary().attemptsOver) || game.summary().dayOver}>
+                    <NotifyPrompt pwa={pwa} onEnable={() => void enableNotifications()} />
+                  </Show>
+                  <Show when={(previewAttemptsLeft() !== null ? previewAttemptsLeft() === 0 : game.summary().attemptsOver) || game.summary().dayOver}>
                     <button
                       type="button"
                       class="push w-full"
@@ -624,6 +679,25 @@ export function App() {
           setTransferPrompt(null);
           clearTransferQuery();
         }}
+        pwa={pwa}
+        onEnableNotifications={() => void enableNotifications()}
+        onDisableNotifications={() => void disableNotifications()}
+        onInstallApp={() => void installApp()}
+      />
+      <InstallGuide
+        open={installOpen()}
+        onOpenChange={(open) => {
+          setInstallOpen(open);
+          if (!open) setInstallPreviewIos(false);
+        }}
+        pwa={pwa}
+        playerName={playerName()}
+        forceIosPreview={installPreviewIos()}
+        onOpenPlayer={() => openPlayer('home')}
+        onInstallNative={async () => {
+          await installApp();
+          setInstallOpen(false);
+        }}
       />
       <Show when={mode() === 'daily' && (game.finished() || previewResultsOpen())}>
         <Results
@@ -647,6 +721,8 @@ export function App() {
             setResultsOpen(false);
             switchMode('free');
           }}
+          pwa={pwa}
+          onEnableNotifications={() => void enableNotifications()}
         />
       </Show>
       <Show when={mode() === 'free' && freeGame.finished()}>
@@ -672,7 +748,11 @@ export function App() {
     </main>
       {DevPanel && (
         <Loading fallback={null}>
-          <DevPanel game={activeGame()} />
+          <DevPanel
+            game={activeGame()}
+            playerId={playerId()}
+            onPreviewIosInstall={() => openInstallGuide(true)}
+          />
         </Loading>
       )}
       <ToastRegion side="top" align="center">
