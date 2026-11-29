@@ -138,23 +138,23 @@ export function App() {
       return;
     }
     if (result.status === 'subscribed') {
-      toast('¡Avisos activos!', { description: 'Te avisaremos cuando se abran nuevos intentos.' });
+      toast('¡Avisos activos!', { description: 'Te avisamos al abrir intentos.' });
       return;
     }
     if (result.status === 'denied') {
-      toast('Avisos bloqueados', { description: 'Puedes activarlos en los ajustes de tu navegador.' });
+      toast('Avisos bloqueados', { description: 'Actívalos en Ajustes.' });
       return;
     }
     if (result.status === 'unconfigured') {
-      toast('Avisos aún no disponibles', { description: 'Falta configurar las llaves VAPID en el servidor.' });
+      toast('Avisos no disponibles', { description: 'Aún no se pueden activar.' });
       return;
     }
-    toast('No se pudieron activar los avisos', { description: 'Inténtalo otra vez en un momento.' });
+    toast('No se activaron los avisos', { description: 'Prueba otra vez.' });
   }
 
   async function disableNotifications() {
     if (await pwa.disableNotifications()) {
-      toast('Avisos desactivados', { description: 'Ya no enviaremos notificaciones a este dispositivo.' });
+      toast('Avisos desactivados', { description: 'Ya no te avisamos en este teléfono.' });
     }
   }
 
@@ -461,18 +461,27 @@ export function App() {
     if (playerName() && storage.freePending()) {
       submitFreePending(playerName()).catch(warnUnsaved);
     }
+    const retryPending = () => {
+      if (!playerName()) return;
+      submitPending(playerName()).catch(warnUnsaved);
+      if (storage.freePending()) submitFreePending(playerName()).catch(warnUnsaved);
+    };
+    addEventListener('online', retryPending);
     addEventListener('pointerdown', preload, { once: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
       if (event.key === 'r' || event.key === 'R') activeGame().rotate();
     };
     addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
+    return () => {
+      removeEventListener('keydown', onKey);
+      removeEventListener('online', retryPending);
+    };
   });
 
   return (
     <>
-    <main class="mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
+    <main class="app-shell mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5">
       <header class="flex w-full items-center justify-between">
         <div class="flex gap-2">
           <button

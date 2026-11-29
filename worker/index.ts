@@ -489,8 +489,8 @@ async function sendTestPush(env: Env, request: Request) {
       sendWebPush(
         sub,
         {
-          title: '¡Tienes 2 intentos nuevos!',
-          body: 'Notificación de prueba de 365 juanes.',
+          title: '¡Prueba de avisos!',
+          body: 'Si ves esto, ya estás listo.',
           url: '/',
           tag: 'dev-test',
         },

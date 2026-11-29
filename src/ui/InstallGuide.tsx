@@ -64,8 +64,8 @@ export function InstallGuide(props: {
             <DialogTitle class="text-lg font-bold leading-tight">Instala 365 juanes</DialogTitle>
             <DialogDescription class="text-sm text-muted">
               {showIos()
-                ? 'En iPhone, instálala en tu inicio para jugar a pantalla completa y activar avisos de nuevos intentos.'
-                : 'Agrégala a tu inicio para abrirla en un toque y recibir avisos cuando haya más intentos.'}
+                ? 'Instálala en tu inicio para jugar a pantalla completa y recibir avisos.'
+                : 'Agrégala a tu inicio y te avisamos con más intentos.'}
             </DialogDescription>
           </header>
 
@@ -150,7 +150,7 @@ export function NotifyPrompt(props: { pwa: PwaController; onEnable: () => void }
         when={!props.pwa.subscribed()}
         fallback={
           <p class="flex items-center justify-center gap-1.5 rounded-xl bg-accent/15 px-3 py-2 text-center text-xs font-semibold text-accent ring-1 ring-accent">
-            <CheckIcon size={14} /> Avisos activos · te avisaremos con los nuevos intentos
+            <CheckIcon size={14} /> Avisos activos
           </p>
         }
       >
@@ -158,7 +158,7 @@ export function NotifyPrompt(props: { pwa: PwaController; onEnable: () => void }
           when={props.pwa.permission() !== 'denied' || props.pwa.needsIosInstall()}
           fallback={
             <p class="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-line px-3 py-2 text-center text-xs text-muted">
-              <BellOffIcon size={14} /> Avisos bloqueados en la configuración de tu navegador
+              <BellOffIcon size={14} /> Avisos bloqueados en tu navegador
             </p>
           }
         >
@@ -170,7 +170,7 @@ export function NotifyPrompt(props: { pwa: PwaController; onEnable: () => void }
             onClick={() => props.onEnable()}
           >
             <BellIcon size={16} class="text-accent" />
-            {props.pwa.needsIosInstall() ? 'Instalar app para recibir avisos' : 'Avísame cuando haya más intentos'}
+            {props.pwa.needsIosInstall() ? 'Instalar para recibir avisos' : 'Avísame con más intentos'}
           </button>
         </Show>
       </Show>

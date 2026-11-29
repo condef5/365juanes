@@ -132,8 +132,8 @@ describe('notificationForWindow', () => {
 
   test('always notifies at window 0 (00:00 Lima) for the new daily challenge', () => {
     const payload = notificationForWindow({ day, now: start + 5_000, todayAttempts: [] });
-    expect(payload?.title).toContain(`#${day}`);
-    expect(payload?.body).toContain('2 intentos');
+    expect(payload?.title).toBe(`¡Nuevo reto #${day}!`);
+    expect(payload?.body).toBe('2 intentos frescos. ¡A la olla!');
   });
 
   test('skips window 1/2 if player already emptied the pot today', () => {
@@ -163,7 +163,8 @@ describe('notificationForWindow', () => {
         { status: 'blocked', createdAt: start + 20_000 },
       ],
     });
-    expect(payload?.title).toBe('¡Tienes 4 intentos disponibles!');
+    expect(payload?.title).toBe('¡Tienes 4 intentos!');
+    expect(payload?.body).toBe('¡Vuelve a la mesa!');
   });
 });
 
@@ -238,7 +239,7 @@ describe('notificationForWindow window 1', () => {
 
   test('notifies at 08:00 Lima when the player still had unused attempts and received more', () => {
     const payload = notificationForWindow({ day, now: midMorning, todayAttempts: [] });
-    expect(payload?.title).toBe('¡Tienes 4 intentos disponibles!');
+    expect(payload?.title).toBe('¡Tienes 4 intentos!');
     expect(payload?.tag).toBe(`day-${day}-w1`);
   });
 
@@ -251,7 +252,7 @@ describe('notificationForWindow window 1', () => {
         { status: 'blocked', createdAt: start + 20_000 },
       ],
     });
-    expect(payload?.title).toBe('¡Tienes 2 intentos disponibles!');
+    expect(payload?.title).toBe('¡Tienes 2 intentos!');
   });
 });
 

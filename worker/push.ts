@@ -38,7 +38,7 @@ export function notificationForWindow(opts: {
   if (win === 0) {
     return {
       title: `¡Nuevo reto #${opts.day}!`,
-      body: 'Ya tienes 2 intentos nuevos en la olla de hoy.',
+      body: '2 intentos frescos. ¡A la olla!',
       url: '/',
       tag: `day-${opts.day}-w0`,
     };
@@ -55,8 +55,8 @@ export function notificationForWindow(opts: {
   if (gained <= 0) return null;
 
   return {
-    title: after === 1 ? '¡Tienes 1 intento disponible!' : `¡Tienes ${after} intentos disponibles!`,
-    body: `Se abrió una nueva ventana del reto #${opts.day}. ¡Vuelve a la mesa!`,
+    title: after === 1 ? '¡Tienes 1 intento!' : `¡Tienes ${after} intentos!`,
+    body: '¡Vuelve a la mesa!',
     url: '/',
     tag: `day-${opts.day}-w${win}`,
   };

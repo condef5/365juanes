@@ -187,7 +187,7 @@ function AppAndAlerts(props: {
       <div class="flex flex-col gap-2 rounded-xl bg-surface px-4 py-3">
         <h3 class="text-sm font-semibold text-ink">Avisos y app</h3>
         <p class="text-xs text-muted">
-          Recibe un aviso cuando se abran nuevos intentos (00:00, 08:00 y 16:00 hora Lima).
+          Te avisamos a las 00:00, 08:00 y 16:00 (hora Lima).
         </p>
         <Show when={showNotify()}>
           <Show
@@ -197,7 +197,7 @@ function AppAndAlerts(props: {
                 when={props.pwa.permission() !== 'denied' || props.pwa.needsIosInstall()}
                 fallback={
                   <p class="flex items-center gap-1.5 rounded-lg border border-dashed border-line px-3 py-2 text-xs text-muted">
-                    <BellOffIcon size={14} /> Avisos bloqueados en tu navegador. Actívalos desde ajustes del sitio.
+                    <BellOffIcon size={14} /> Avisos bloqueados. Actívalos en Ajustes.
                   </p>
                 }
               >
@@ -210,7 +210,7 @@ function AppAndAlerts(props: {
                   onClick={() => props.onEnable()}
                 >
                   <BellIcon size={16} />
-                  {props.pwa.needsIosInstall() ? 'Instalar para activar avisos' : 'Activar avisos de intentos'}
+                  {props.pwa.needsIosInstall() ? 'Instalar para avisos' : 'Activar avisos'}
                 </Button>
               </Show>
             }
