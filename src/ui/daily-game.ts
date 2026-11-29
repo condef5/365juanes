@@ -1,4 +1,4 @@
-import { createMemo, createSignal } from 'solid-js';
+import { createMemo, createSignal, onSettled } from 'solid-js';
 import { type DayPlay, isValidPlay, summarize } from '../engine/attempts';
 import { availableBalance, mergeUsedAt, resolvePlayBase } from '../engine/windows';
 import {
@@ -103,13 +103,24 @@ export function createDailyGame(
     flashTimer = setTimeout(() => setFlash(null), 2800);
   }
 
+  const [now, setNow] = createSignal(Date.now());
   const summary = createMemo(() =>
     summarize(puzzle, dayPlay(), {
       reserved: reserved(),
       alreadyComplete: alreadyComplete(),
       usedAt: usedAt(),
+      now: now(),
     }),
   );
+
+  function syncWindows(at = Date.now()) {
+    setNow(at);
+  }
+
+  onSettled(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  });
   const state = createMemo(() => summary().current);
   const board = createMemo(() => clearing()?.boardBeforeClear ?? state().board);
   const canRotate = createMemo(() => state().rotateTurns > 0);
@@ -309,6 +320,7 @@ export function createDailyGame(
     busy,
     newAttempt,
     applyLimits,
+    syncWindows,
     rotate,
     activate,
     toggleChili,

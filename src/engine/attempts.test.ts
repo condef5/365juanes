@@ -139,3 +139,12 @@ test('when no attempts are left, the HUD number is the last play, not a next att
   });
   expect(none).toMatchObject({ attempt: 0, usedCount: 0, reservedOver: true, dayOver: true });
 });
+
+test('passing a later now into summarize restores retries after a window opens', () => {
+  const usedAt = [lima(7, 10), lima(7, 20)];
+  const play = [clearsNothing, clearsThree];
+  const morning = summarize(puzzle, play, { now: lima(7, 21), usedAt });
+  expect(morning).toMatchObject({ canRetry: false, attemptsOver: true, attemptsLeft: 0, dayOver: false });
+  const afternoon = summarize(puzzle, play, { now: lima(10, 0), usedAt });
+  expect(afternoon).toMatchObject({ canRetry: true, attemptsOver: false, attemptsLeft: 2, dayOver: false });
+});

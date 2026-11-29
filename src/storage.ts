@@ -1,5 +1,5 @@
 import type { DayPlay } from './engine/attempts';
-import type { Status } from './engine/game';
+import type { Action, Status } from './engine/game';
 
 const PREFIX = 'selva:v1:';
 
@@ -36,6 +36,20 @@ export type DayResult = {
 };
 
 export type History = Record<number, DayResult>;
+
+export type GameMode = 'daily' | 'free';
+
+export type FreeRun = {
+  seed: number;
+  actions: Action[];
+};
+
+export type FreeBest = {
+  eaten: number;
+  pieces: number;
+  rank?: number;
+  total?: number;
+};
 
 export type TodaySnapshot = {
   day: number;
@@ -148,6 +162,36 @@ export const storage = {
   },
   muted: () => read('muted', false),
   setMuted: (muted: boolean) => write('muted', muted),
+  mode: (): GameMode => (read<string>('mode', 'daily') === 'free' ? 'free' : 'daily'),
+  setMode: (mode: GameMode) => write('mode', mode),
+  freeRun(): FreeRun | null {
+    const raw = read<unknown>('free-run', null);
+    if (typeof raw !== 'object' || raw === null) return null;
+    const { seed, actions } = raw as Record<string, unknown>;
+    if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || !Array.isArray(actions)) return null;
+    return { seed, actions: actions as Action[] };
+  },
+  setFreeRun: (run: FreeRun | null) => write('free-run', run),
+  freeBest(): FreeBest | null {
+    const raw = read<unknown>('free-best', null);
+    if (typeof raw !== 'object' || raw === null) return null;
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.eaten !== 'number' || !Number.isFinite(entry.eaten)) return null;
+    return {
+      eaten: entry.eaten,
+      pieces: count(entry.pieces, 0),
+      ...(typeof entry.rank === 'number' ? { rank: entry.rank, total: count(entry.total, entry.rank) } : {}),
+    };
+  },
+  setFreeBest: (best: FreeBest | null) => write('free-best', best),
+  freePending(): FreeRun | null {
+    const raw = read<unknown>('free-pending', null);
+    if (typeof raw !== 'object' || raw === null) return null;
+    const { seed, actions } = raw as Record<string, unknown>;
+    if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || !Array.isArray(actions)) return null;
+    return { seed, actions: actions as Action[] };
+  },
+  setFreePending: (run: FreeRun | null) => write('free-pending', run),
 };
 
 export type Stats = {

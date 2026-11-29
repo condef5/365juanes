@@ -1,5 +1,11 @@
 import type { Action } from './engine/game';
-import type { HallResponse, LeaderboardResponse, SubmitResponse } from './leaderboard-types';
+import type {
+  FreeLeaderboardResponse,
+  FreeSubmitResponse,
+  HallResponse,
+  LeaderboardResponse,
+  SubmitResponse,
+} from './leaderboard-types';
 import type { History, TodaySnapshot } from './storage';
 import type { Stats } from './storage';
 
@@ -47,6 +53,27 @@ export async function fetchHall(playerId: string): Promise<HallResponse> {
   return response.json();
 }
 
+export async function fetchFreeLeaderboard(playerId: string): Promise<FreeLeaderboardResponse> {
+  const response = await fetch(`/api/free/leaderboard?me=${encodeURIComponent(playerId)}`);
+  if (!response.ok) throw new Error(`free leaderboard ${response.status}`);
+  return response.json();
+}
+
+export async function submitFreeScore(input: {
+  playerId: string;
+  name: string;
+  seed: number;
+  actions: readonly Action[];
+}): Promise<FreeSubmitResponse> {
+  const response = await fetch('/api/free/scores', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw await apiErrorFrom(response);
+  return response.json();
+}
+
 export async function submitScore(input: {
   playerId: string;
   name: string;
@@ -85,8 +112,9 @@ export type TransferRedeem = {
   name: string;
   today: TodaySnapshot;
   history: History;
+  freeBest?: number;
 };
-export type PlayerStats = Stats & { today: TodaySnapshot; history: History };
+export type PlayerStats = Stats & { today: TodaySnapshot; history: History; freeBest?: number };
 
 async function transferErrorFrom(response: Response): Promise<Error> {
   if (response.status === 429) return new TransferError('locked');

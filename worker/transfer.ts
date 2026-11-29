@@ -33,10 +33,10 @@ export type TodaySnapshot = {
   usedNumbers?: number[];
 };
 
-export type PlayerStats = Stats & { today: TodaySnapshot; history: History };
+export type PlayerStats = Stats & { today: TodaySnapshot; history: History; freeBest?: number };
 
 export type TransferIssue = { code: string; expiresAt: number };
-export type TransferRedeem = { playerId: string; name: string; today: TodaySnapshot; history: History };
+export type TransferRedeem = { playerId: string; name: string; today: TodaySnapshot; history: History; freeBest?: number };
 
 const GET_PLAYER = 'SELECT player_id AS playerId, name, name_key AS nameKey FROM players WHERE player_id = ?';
 const DELETE_CODE = 'DELETE FROM transfer_codes WHERE player_id = ?';
@@ -52,6 +52,7 @@ const DAY_ATTEMPTS =
   'SELECT eaten, best_combo AS bestCombo, status, attempt, created_at AS createdAt FROM attempts WHERE player_id = ? AND day = ? ORDER BY eaten DESC, best_combo DESC';
 const ALL_ATTEMPTS =
   'SELECT day, eaten, best_combo AS bestCombo, status, attempt, created_at AS createdAt FROM attempts WHERE player_id = ? ORDER BY day, eaten DESC, best_combo DESC';
+const GET_FREE_BEST = 'SELECT eaten FROM free_best WHERE player_id = ?';
 
 export function todayFromRows(
   rows: {
@@ -157,7 +158,7 @@ export async function redeemCode(
   ip: string,
   now = Date.now(),
   today = dayNumber(now),
-): Promise<{ ok: true; playerId: string; name: string; today: TodaySnapshot; history: History } | { ok: false; error: string; status: number }> {
+): Promise<({ ok: true } & TransferRedeem) | { ok: false; error: string; status: number }> {
   const ipHash = await hashIp(ip);
   const tryRow = await db.prepare(GET_TRY).bind(ipHash).first<TransferTry>();
   if (isLocked(tryRow, now)) return { ok: false, error: 'too many attempts', status: 429 };
@@ -184,7 +185,14 @@ export async function redeemCode(
   await db.prepare(DELETE_TRY).bind(ipHash).run();
   const stats = await loadStats(db, row.playerId, today);
   const todaySnap = stats?.today ?? { day: today, attempts: 0, lastAttempt: 0, eaten: 0, bestCombo: 0, status: null, usedAt: [], usedNumbers: [] };
-  return { ok: true, playerId: row.playerId, name: row.name, today: todaySnap, history: stats?.history ?? {} };
+  return {
+    ok: true,
+    playerId: row.playerId,
+    name: row.name,
+    today: todaySnap,
+    history: stats?.history ?? {},
+    ...(stats?.freeBest !== undefined ? { freeBest: stats.freeBest } : {}),
+  };
 }
 
 export async function loadStats(db: TransferDb, playerId: string, today: number): Promise<PlayerStats | null> {
@@ -200,6 +208,18 @@ export async function loadStats(db: TransferDb, playerId: string, today: number)
   }>(db, ALL_ATTEMPTS, playerId);
   const history = historyFromRows(rows);
   const todaySnap = todayFromRows(rows.filter((r) => r.day === today), today);
-  return { ...statsFrom(history, today), today: todaySnap, history };
+  let freeBest: number | undefined;
+  try {
+    const row = await db.prepare(GET_FREE_BEST).bind(playerId).first<{ eaten: number }>();
+    if (row && typeof row.eaten === 'number') freeBest = row.eaten;
+  } catch {
+    // Older test DBs without the free_mode migration simply omit freeBest.
+  }
+  return {
+    ...statsFrom(history, today),
+    today: todaySnap,
+    history,
+    ...(freeBest !== undefined ? { freeBest } : {}),
+  };
 }
 

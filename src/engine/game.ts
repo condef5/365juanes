@@ -2,6 +2,7 @@ export const BOARD_SIZE = 6;
 export const CELL_COUNT = BOARD_SIZE * BOARD_SIZE;
 export const POT_SIZE = 365;
 export const MAX_PIECES = 1000;
+export const MAX_FREE_ACTIONS = 10_000;
 export const MIN_MATCH = 3;
 export const ITEM_TURNS = 5;
 export const REWARD_EVERY_COMBO = 5;
@@ -52,7 +53,16 @@ export type GameState = {
   readonly status: Status;
 };
 
-export type Puzzle = { readonly day: number; readonly pieces: readonly Piece[] };
+export type Puzzle = {
+  readonly day: number;
+  readonly pieces: readonly Piece[];
+  /** Endless mode generates pieces on demand by index instead of capping at `pieces.length`. */
+  readonly pieceAt?: (index: number) => Piece;
+  /** Target juanes to complete the game; `null` for endless free mode (ends only when blocked). */
+  readonly goal?: number | null;
+  /** Whether back-to-back clears count as combos and award items every 5 clears (defaults to true). */
+  readonly combos?: boolean;
+};
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -73,6 +83,36 @@ export function puzzleFor(day: number): Puzzle {
     orientation: random() < 0.5 ? 'horizontal' : 'vertical',
   }));
   return { day, pieces };
+}
+
+export function freePieceAt(seed: number, index: number): Piece {
+  const random = mulberry32(((seed >>> 0) ^ Math.imul(index + 1, 2654435761)) >>> 0);
+  const figure = () => Math.floor(random() * FIGURES.length) as Figure;
+  return {
+    figures: [figure(), figure()],
+    orientation: random() < 0.5 ? 'horizontal' : 'vertical',
+  };
+}
+
+export function freePuzzle(seed: number): Puzzle {
+  const normalized = seed >>> 0;
+  return {
+    day: normalized,
+    pieces: [],
+    pieceAt: (index) => freePieceAt(normalized, index),
+    goal: null,
+    combos: false,
+  };
+}
+
+export function randomFreeSeed(): number {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  return (bytes[0]! % 0x7fffffff) + 1;
+}
+
+export function pieceFor(puzzle: Puzzle, index: number): Piece | undefined {
+  return puzzle.pieceAt ? puzzle.pieceAt(index) : puzzle.pieces[index];
 }
 
 function rewardFor(day: number, turnNumber: number): Item {
@@ -123,7 +163,7 @@ const flip = (o: Orientation): Orientation => (o === 'horizontal' ? 'vertical' :
 
 // The piece arrives in its seeded orientation, turned only when that one no longer fits, as in the original.
 export function dealtOrientation(state: GameState, puzzle: Puzzle): Orientation {
-  const preferred = puzzle.pieces[state.pieceIndex]?.orientation ?? 'horizontal';
+  const preferred = pieceFor(puzzle, state.pieceIndex)?.orientation ?? 'horizontal';
   return fitsSomewhere(state.board, preferred) ? preferred : flip(preferred);
 }
 
@@ -177,8 +217,11 @@ export function findMatches(board: Board): { cells: number[]; lines: number } {
 }
 
 function settle(state: GameState, puzzle: Puzzle): GameState {
-  if (state.remaining <= 0) return { ...state, remaining: 0, status: 'complete' };
-  if (state.pieceIndex >= puzzle.pieces.length) return { ...state, status: 'blocked' };
+  const goal = puzzle.goal === undefined ? POT_SIZE : puzzle.goal;
+  if (goal !== null && POT_SIZE - state.remaining >= goal) {
+    return { ...state, remaining: Math.max(0, POT_SIZE - goal), status: 'complete' };
+  }
+  if (!pieceFor(puzzle, state.pieceIndex)) return { ...state, status: 'blocked' };
   const stuck = !pieceFits(state.board);
   return { ...state, status: stuck && state.inventory.chili === 0 ? 'blocked' : 'playing' };
 }
@@ -189,8 +232,10 @@ function place(
   cell: number,
   orientation: Orientation,
   swapped: boolean,
+  keepTurns: boolean,
+  turnNumber: number,
 ): GameState | null {
-  const piece = puzzle.pieces[state.pieceIndex];
+  const piece = pieceFor(puzzle, state.pieceIndex);
   if (!piece) return null;
   if (state.rotateTurns === 0 && (swapped || orientation !== dealtOrientation(state, puzzle))) return null;
   const cells = placementCells(cell, orientation);
@@ -205,9 +250,10 @@ function place(
   const board = [...boardBeforeClear];
   for (const c of cleared) board[c] = null;
 
-  const combo = cleared.length > 0 ? state.combo + 1 : 0;
-  const turnNumber = state.turns.length + 1;
-  const reward = combo > 0 && combo % REWARD_EVERY_COMBO === 0 ? rewardFor(puzzle.day, turnNumber) : null;
+  const combosEnabled = puzzle.combos !== false;
+  const combo = combosEnabled && cleared.length > 0 ? state.combo + 1 : 0;
+  const reward =
+    combosEnabled && combo > 0 && combo % REWARD_EVERY_COMBO === 0 ? rewardFor(puzzle.day, turnNumber) : null;
 
   return {
     ...state,
@@ -218,14 +264,13 @@ function place(
     bestCombo: Math.max(state.bestCombo, combo),
     inventory: reward ? { ...state.inventory, [reward]: state.inventory[reward] + 1 } : state.inventory,
     rotateTurns: Math.max(0, state.rotateTurns - 1),
-    turns: [
-      ...state.turns,
-      { kind: 'place', cells, boardBeforeClear, cleared, lines, combo, reward },
-    ],
+    turns: keepTurns
+      ? [...state.turns, { kind: 'place', cells, boardBeforeClear, cleared, lines, combo, reward }]
+      : state.turns,
   };
 }
 
-function burn(state: GameState, cell: number): GameState | null {
+function burn(state: GameState, cell: number, keepTurns: boolean): GameState | null {
   if (state.inventory.chili === 0 || !Number.isInteger(cell) || cell < 0 || cell >= CELL_COUNT) return null;
   const cells = chiliArea(cell);
   const cleared = cells.filter((c) => state.board[c] !== null);
@@ -237,7 +282,9 @@ function burn(state: GameState, cell: number): GameState | null {
     ...state,
     board,
     inventory: { ...state.inventory, chili: state.inventory.chili - 1 },
-    turns: [...state.turns, { kind: 'chili', cells, boardBeforeClear: state.board, cleared }],
+    turns: keepTurns
+      ? [...state.turns, { kind: 'chili', cells, boardBeforeClear: state.board, cleared }]
+      : state.turns,
   };
 }
 
@@ -247,25 +294,42 @@ function activate(state: GameState, item: 'rotate'): GameState | null {
   return { ...state, inventory, rotateTurns: state.rotateTurns + ITEM_TURNS };
 }
 
-export function applyAction(state: GameState, puzzle: Puzzle, action: Action): GameState | null {
+function step(
+  state: GameState,
+  puzzle: Puzzle,
+  action: Action,
+  keepTurns: boolean,
+  turnNumber: number,
+): GameState | null {
   if (state.status !== 'playing') return null;
   const next =
     action.type === 'place'
-      ? place(state, puzzle, action.cell, action.orientation, action.swapped === true)
+      ? place(state, puzzle, action.cell, action.orientation, action.swapped === true, keepTurns, turnNumber)
       : action.type === 'chili'
-        ? burn(state, action.cell)
+        ? burn(state, action.cell, keepTurns)
         : action.type === 'activate'
           ? activate(state, action.item)
           : { ...state, inventory: { ...state.inventory, [action.item]: state.inventory[action.item] + 1 } };
   return next && settle(next, puzzle);
 }
 
+export function applyAction(state: GameState, puzzle: Puzzle, action: Action): GameState | null {
+  return step(state, puzzle, action, true, state.turns.length + 1);
+}
+
 export const eaten = (state: GameState) => POT_SIZE - state.remaining;
 
-export function replay(puzzle: Puzzle, actions: readonly Action[]): GameState | null {
+export function replay(
+  puzzle: Puzzle,
+  actions: readonly Action[],
+  options?: { keepTurns?: boolean },
+): GameState | null {
+  const keepTurns = options?.keepTurns ?? true;
   let state = initialState();
+  let turnNumber = 0;
   for (const action of actions) {
-    const next = applyAction(state, puzzle, action);
+    if (action.type === 'place' || action.type === 'chili') turnNumber += 1;
+    const next = step(state, puzzle, action, keepTurns, turnNumber);
     if (!next) return null;
     state = next;
   }

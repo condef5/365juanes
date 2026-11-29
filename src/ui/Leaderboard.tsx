@@ -7,14 +7,14 @@ import {
 } from '@ui-sdk/solid/dialog';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/solid/tabs';
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, Errored, For, Loading, onSettled, Show } from 'solid-js';
-import { fetchHall, fetchLeaderboard, fetchStats, type PlayerStats } from '../api';
+import { createEffect, createMemo, createSignal, Errored, For, Loading, onSettled, Show } from 'solid-js';
+import { fetchFreeLeaderboard, fetchHall, fetchLeaderboard, fetchStats, type PlayerStats } from '../api';
 import { dayLabel, msUntilNextDay } from '../engine/day';
 import { POT_SIZE } from '../engine/game';
-import type { HallEntry, LeaderboardEntry } from '../leaderboard-types';
+import type { FreeLeaderboardEntry, HallEntry, LeaderboardEntry } from '../leaderboard-types';
 import { clicky } from '../sound';
-import { betterThan, formatCountdown, hallCheer, ollasVaciadas } from './format';
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlameIcon, PotIcon, TrophyIcon } from './icons';
+import { betterThan, formatCountdown, hallCheer, ollasVaciadas, pluralize } from './format';
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlameIcon, InfinityIcon, PotIcon, RotateIcon, TrophyIcon } from './icons';
 import { type History, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
 import { PlayerChip, type PlayerIntent } from './Player';
@@ -152,6 +152,123 @@ function DayRanking(props: { today: number; day: number; onDayChange: (day: numb
               {(you) => (
                 <PinnedBelow>
                   <RankingRow entry={you()} />
+                </PinnedBelow>
+              )}
+            </Show>
+          </Show>
+        </Loading>
+      </Errored>
+    </div>
+  );
+}
+
+function FreeRankingRow(props: { entry: FreeLeaderboardEntry }) {
+  return (
+    <Row rank={props.entry.rank} you={props.entry.you} name={props.entry.name} city={props.entry.city}>
+      <span class="flex items-baseline gap-2">
+        <span class="font-mono text-xs text-muted tabular-nums">
+          {props.entry.pieces} {pluralize(props.entry.pieces, 'plato', 'platos')}
+        </span>
+        <span class="font-mono font-semibold tabular-nums">{props.entry.eaten}</span>
+      </span>
+    </Row>
+  );
+}
+
+function FreeRanking(props: { playerId: string; playerName: string; onPlayFree?: () => void }) {
+  const [attempt, setAttempt] = createSignal(0);
+  const ranking = createMemo(() => {
+    props.playerName; // refetch after a rename
+    attempt(); // refetch on manual retry
+    return fetchFreeLeaderboard(props.playerId);
+  });
+  const percent = createMemo(() => {
+    const standing = ranking().standing;
+    return standing ? betterThan(standing) : null;
+  });
+
+  return (
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-col items-center gap-1.5 py-0.5 text-center">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-accent/15 text-accent ring-1 ring-accent/30">
+          <InfinityIcon size={22} />
+        </span>
+        <p class="text-base font-bold text-ink">Modo libre</p>
+        <p class="max-w-xs text-xs leading-relaxed text-muted">
+          Sin combos ni límite de intentos. Cuenta tu mejor partida comiendo todos los juanes posibles.
+        </p>
+      </div>
+      <Errored
+        fallback={(error, reset) => {
+          void error;
+          return (
+            <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-surface/60 px-4 py-6 text-center">
+              <p class="text-sm font-semibold text-ink">No se pudo cargar el ranking libre.</p>
+              <p class="text-xs text-muted">Revisa tu conexión o inténtalo de nuevo en un momento.</p>
+              <button
+                type="button"
+                class="push px-3 py-1.5 text-sm"
+                ref={clicky()}
+                onClick={() => {
+                  setAttempt((n) => n + 1);
+                  reset();
+                }}
+              >
+                <RotateIcon size={15} /> Reintentar
+              </button>
+            </div>
+          );
+        }}
+      >
+        <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
+          <Show when={ranking().standing}>
+            {(standing) => (
+              <p class="rounded-lg bg-raised px-3 py-2 text-center text-sm">
+                Puesto <b class="font-mono">#{standing().rank}</b> de {standing().total}
+                <Show when={(percent() ?? 0) > 0}>
+                  {' · '}
+                  <b class="text-accent">Mejor que el {percent()}%</b>
+                </Show>
+              </p>
+            )}
+          </Show>
+          <Show
+            when={ranking().top.length > 0}
+            fallback={
+              <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-accent/40 bg-accent/5 px-4 py-6 text-center">
+                <PotIcon size={32} class="text-accent" />
+                <div class="flex flex-col gap-1">
+                  <p class="font-semibold text-ink">Nadie ha dejado marca todavía.</p>
+                  <p class="text-sm text-muted">¿Serás el primero en liderar la mesa sin combos?</p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-1.5 font-mono text-xs text-muted">
+                  <span class="rounded-full bg-surface px-2.5 py-0.5 ring-1 ring-line">∞ intentos</span>
+                  <span class="rounded-full bg-surface px-2.5 py-0.5 ring-1 ring-line">Sin tope</span>
+                  <span class="rounded-full bg-surface px-2.5 py-0.5 ring-1 ring-line">Sin combos</span>
+                </div>
+                <Show when={props.onPlayFree}>
+                  <button
+                    type="button"
+                    class="push mt-1 px-4 py-2 text-sm"
+                    data-tone="accent"
+                    ref={clicky()}
+                    onClick={() => props.onPlayFree?.()}
+                  >
+                    ¡Jugar modo libre!
+                  </button>
+                </Show>
+              </div>
+            }
+          >
+            <ol class="flex flex-col gap-1">
+              <For each={ranking().top} keyed={false}>
+                {(entry) => <FreeRankingRow entry={entry()} />}
+              </For>
+            </ol>
+            <Show when={ranking().you}>
+              {(you) => (
+                <PinnedBelow>
+                  <FreeRankingRow entry={you()} />
                 </PinnedBelow>
               )}
             </Show>
@@ -328,22 +445,39 @@ export function StatsGrid(props: { history: History; today: number; playerId?: s
   );
 }
 
+export type RankingTab = 'today' | 'free' | 'hall' | 'stats';
+
 export function Leaderboard(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  defaultTab?: RankingTab;
   day: number;
   playerId: string;
   playerName: string;
   onSaveName: (name: string) => Promise<void>;
   onOpenPlayer: (intent?: PlayerIntent) => void;
+  onPlayFree?: () => void;
   history: History;
 }) {
   const [day, setDay] = createSignal(props.day);
+  const [tab, setTab] = createSignal<RankingTab>(props.defaultTab ?? 'today');
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        setDay(props.day);
+        setTab(props.defaultTab ?? 'today');
+      }
+    },
+  );
   // Reopening the dialog (or rolling over at midnight) returns the daily tab to today.
   const viewed = createMemo(() => (props.open ? day() : props.day));
   return (
     <Dialog open={props.open} onOpenChange={(open) => {
-      if (open) setDay(props.day);
+      if (open) {
+        setDay(props.day);
+        setTab(props.defaultTab ?? 'today');
+      }
       props.onOpenChange(open);
     }}>
       <DialogBackdrop />
@@ -375,20 +509,31 @@ export function Leaderboard(props: {
           >
             <PlayerChip name={props.playerName} onClick={() => props.onOpenPlayer('home')} />
           </Show>
-          <Tabs defaultValue="today">
+          <Tabs
+            value={tab()}
+            onValueChange={(value) => {
+              if (value) setTab(value as RankingTab);
+            }}
+          >
             <TabsList aria-label="Rankings">
               <TabsTab value="today">{viewed() === props.day ? 'Hoy' : `Reto #${viewed()}`}</TabsTab>
+              <TabsTab value="free">Libre</TabsTab>
               <TabsTab value="hall">
                 <span class="inline-flex items-center gap-1">
                   <TrophyIcon size={13} class="text-gold-bright" />
                   Olla vacía
                 </span>
               </TabsTab>
-              <TabsTab value="stats">Tus stats</TabsTab>
+              <TabsTab value="stats">Stats</TabsTab>
             </TabsList>
             <TabsPanel value="today" class="pt-3">
               <Show when={props.open}>
                 <DayRanking today={props.day} day={day()} onDayChange={setDay} playerId={props.playerId} playerName={props.playerName} />
+              </Show>
+            </TabsPanel>
+            <TabsPanel value="free" class="pt-3">
+              <Show when={props.open}>
+                <FreeRanking playerId={props.playerId} playerName={props.playerName} onPlayFree={props.onPlayFree} />
               </Show>
             </TabsPanel>
             <TabsPanel value="hall" class="pt-3">

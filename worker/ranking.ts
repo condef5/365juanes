@@ -1,4 +1,4 @@
-import type { HallEntry, LeaderboardEntry } from '../src/leaderboard-types';
+import type { FreeLeaderboardEntry, HallEntry, LeaderboardEntry } from '../src/leaderboard-types';
 
 export const TOP_SIZE = 50;
 
@@ -97,5 +97,46 @@ export function splitTop<T extends Listed>(rows: T[]) {
   };
 }
 
+// Free mode: best run per active player (excluding released names), ties share a rank and earlier record orders first.
+export const FREE_RANKED = `
+  WITH ranked AS (
+    SELECT f.player_id, f.eaten, f.pieces, f.city, f.created_at,
+           RANK() OVER (ORDER BY f.eaten DESC) AS rank
+    FROM free_best f
+    JOIN players p ON p.player_id = f.player_id
+    WHERE p.name_key NOT LIKE 'released:%'
+  )`;
+
+export const FREE_TOP = `${FREE_RANKED},
+  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY rank, created_at) AS position FROM ranked),
+  cutoff AS (
+    SELECT COALESCE(
+      (SELECT rank FROM listed WHERE position = ${TOP_SIZE}),
+      (SELECT MAX(rank) FROM listed)
+    ) AS rank
+  )
+  SELECT p.name, l.city, l.eaten, l.pieces, l.rank, l.position,
+         l.player_id = ?1 AS you
+  FROM listed l JOIN players p ON p.player_id = l.player_id
+  WHERE l.rank <= (SELECT rank FROM cutoff) OR l.player_id = ?1
+  ORDER BY l.position`;
+
+export const FREE_VIEWER_STANDING = `${FREE_RANKED}
+  SELECT rank, (SELECT COUNT(*) FROM ranked) AS total, (SELECT COUNT(*) FROM ranked worse WHERE worse.rank > me.rank) AS below
+  FROM ranked me WHERE player_id = ?1`;
+
+export const FREE_STANDING = `${FREE_RANKED}
+  SELECT eaten, pieces, rank, (SELECT COUNT(*) FROM ranked) AS total FROM ranked WHERE player_id = ?1`;
+
+export const UPSERT_FREE_BEST = `INSERT INTO free_best (player_id, eaten, pieces, seed, city, created_at)
+  VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT (player_id) DO UPDATE SET
+    eaten = excluded.eaten,
+    pieces = excluded.pieces,
+    seed = excluded.seed,
+    city = excluded.city,
+    created_at = excluded.created_at
+  WHERE excluded.eaten > free_best.eaten`;
+
 // Re-export the row types the worker uses when preparing these queries, so call sites stay typed.
-export type { HallEntry, LeaderboardEntry };
+export type { FreeLeaderboardEntry, HallEntry, LeaderboardEntry };

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { initialState, POT_SIZE } from './engine/game';
-import { potBar, shareText } from './share';
+import { potBar, shareFreeText, shareText } from './share';
 
 test('fills one bar cell per tenth of the pot eaten', () => {
   expect(potBar(0)).toBe('⬛'.repeat(10));
@@ -24,4 +24,23 @@ test('summarizes the best attempt with juanes eaten, combo, chilis and attempts 
 test('celebrates an empty pot', () => {
   const best = { ...initialState(), remaining: 0, status: 'complete' as const };
   expect(shareText(4, best, 1, 'u')).toContain('¡Olla vacía!');
+});
+
+test('formats free mode share text without combos or 365 cap', () => {
+  const run = {
+    ...initialState(),
+    remaining: POT_SIZE - 420,
+    pieceIndex: 180,
+    status: 'blocked' as const,
+    turns: [{ kind: 'chili' as const, cells: [], boardBeforeClear: [], cleared: [] }],
+  };
+  expect(shareFreeText(run, 500, 'https://365.test/?mode=free')).toBe(
+    [
+      '365 juanes · Modo libre',
+      '🫔 420 juanes comidos · récord 500',
+      '180 platos · 🌶️ x1 · sin combos',
+      '',
+      'https://365.test/?mode=free',
+    ].join('\n'),
+  );
 });

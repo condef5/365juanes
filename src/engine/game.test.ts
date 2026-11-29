@@ -7,12 +7,16 @@ import {
   type Board,
   chiliArea,
   dealtOrientation,
+  eaten,
   type Figure,
   findMatches,
+  freePuzzle,
   initialState,
   ITEM_TURNS,
+  MAX_PIECES,
   type Orientation,
   type Piece,
+  pieceFor,
   POT_SIZE,
   type Puzzle,
   placementCells,
@@ -218,6 +222,80 @@ describe('replay', () => {
     const actions: Action[] = [{ type: 'place', cell: 0, orientation: first }];
     expect(replay(puzzle, actions)).toEqual(replay(puzzle, actions));
     expect(replay(puzzle, [...actions, ...actions])).toBeNull();
+  });
+
+  test('keepTurns: false matches full replay state except empty turns list', () => {
+    const puzzle = puzzleFor(7);
+    const actions: Action[] = [];
+    let state = initialState();
+    for (let i = 0; i < 10 && state.status === 'playing'; i++) {
+      const orientation = dealtOrientation(state, puzzle);
+      let placed = false;
+      for (let cell = 0; cell < 36; cell++) {
+        const action: Action = { type: 'place', cell, orientation };
+        const next = applyAction(state, puzzle, action);
+        if (next) {
+          actions.push(action);
+          state = next;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) break;
+    }
+    const full = replay(puzzle, actions)!;
+    const fast = replay(puzzle, actions, { keepTurns: false })!;
+    expect(fast.turns).toEqual([]);
+    expect({ ...fast, turns: full.turns }).toEqual(full);
+  });
+});
+
+describe('free mode', () => {
+  test('freePuzzle generates deterministic pieces past MAX_PIECES', () => {
+    const a = freePuzzle(42);
+    const b = freePuzzle(42);
+    const other = freePuzzle(43);
+    expect(pieceFor(a, 0)).toEqual(pieceFor(b, 0));
+    expect(pieceFor(a, MAX_PIECES + 500)).toEqual(pieceFor(b, MAX_PIECES + 500));
+    expect(pieceFor(a, MAX_PIECES + 500)).toBeDefined();
+    expect(Array.from({ length: 10 }, (_, i) => pieceFor(a, i))).not.toEqual(
+      Array.from({ length: 10 }, (_, i) => pieceFor(other, i)),
+    );
+  });
+
+  test('free mode has no combos and awards no extra items on consecutive clears', () => {
+    const puzzle: Puzzle = {
+      day: 1,
+      pieces: [],
+      pieceAt: () => piece(0, 0),
+      goal: null,
+      combos: false,
+    };
+    let state = initialState();
+    // Place two [0, 0] horizontally on row 0 -> clears 4, then repeat 5 times.
+    for (let i = 0; i < 6; i++) {
+      state = applyAction(state, puzzle, h(at(0, 0)))!;
+      state = applyAction(state, puzzle, h(at(0, 2)))!;
+      expect(state.combo).toBe(0);
+      expect(state.bestCombo).toBe(0);
+    }
+    expect(state.inventory).toEqual(STARTING_KIT);
+    expect(eaten(state)).toBe(24);
+  });
+
+  test('free mode keeps playing past 365 juanes without completing', () => {
+    const puzzle: Puzzle = {
+      day: 1,
+      pieces: [],
+      pieceAt: () => piece(0, 0),
+      goal: null,
+      combos: false,
+    };
+    const almost365 = { ...initialState(), remaining: 2 };
+    let state = applyAction(almost365, puzzle, h(at(0, 0)))!;
+    state = applyAction(state, puzzle, h(at(0, 2)))!;
+    expect(state.status).toBe('playing');
+    expect(eaten(state)).toBe(POT_SIZE + 2);
   });
 });
 

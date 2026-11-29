@@ -131,6 +131,12 @@ export const PotIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const InfinityIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8" />
+  </Icon>
+);
+
 // Ají charapita: full-color food art, like the sprites, so it is an image rather than a stroke icon.
 export const CharapitaIcon = (p: { size?: number; class?: string }) => (
   <img src="/images/charapita.svg" width={p.size ?? 20} height={p.size ?? 20} class={p.class} alt="" draggable={false} />

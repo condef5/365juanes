@@ -3,7 +3,9 @@ import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 import { MAX_HELD_ATTEMPTS, type CountdownKind, msUntilNextWindow } from '../engine/windows';
 import { ITEM_TURNS, POT_SIZE, REWARD_EVERY_COMBO } from '../engine/game';
 import type { DailyGame } from './daily-game';
-import { CharapitaIcon, LockIcon, PotIcon, RotateIcon } from './icons';
+import type { FreeGame } from './free-game';
+import type { PlayableGame } from './game-controller';
+import { CharapitaIcon, LockIcon, PotIcon, RotateIcon, TrophyIcon } from './icons';
 import {
   counted,
   intentosLabel,
@@ -83,8 +85,13 @@ export function AttemptsCountdown(props: {
   );
 }
 
-function AttemptsMeter(props: { left: number }) {
+function AttemptsMeter(props: { left: number; countdownKind?: CountdownKind }) {
   const [bump, setBump] = createSignal(false);
+  const [now, setNow] = createSignal(Date.now());
+  onSettled(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  });
   let last = props.left;
   createEffect(
     () => props.left,
@@ -107,7 +114,7 @@ function AttemptsMeter(props: { left: number }) {
             class="attempts-count font-mono text-lg font-semibold leading-none tabular-nums"
             data-bump={bump() ? '' : undefined}
           >
-            {props.left === 0 ? '—' : props.left}
+            {props.left}
           </span>
           <span class="attempts-pips" aria-hidden="true">
             <For each={Array.from({ length: MAX_HELD_ATTEMPTS }, (_, i) => i)}>
@@ -116,7 +123,12 @@ function AttemptsMeter(props: { left: number }) {
           </span>
         </span>
         <span class="attempts-subline text-[11px] font-semibold leading-none text-muted">
-          {intentosSubline(props.left)}
+          {intentosSubline(
+            props.left,
+            props.left <= 0
+              ? { ms: msUntilNextWindow(now()), kind: props.countdownKind ?? 'next' }
+              : undefined,
+          )}
         </span>
       </span>
     </Stat>
@@ -131,7 +143,7 @@ export function Hud(props: { game: DailyGame; hintNextWindow?: boolean }) {
   return (
     <div class="flex w-full flex-col gap-1.5" data-hud>
       <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
-      <AttemptsMeter left={left()} />
+      <AttemptsMeter left={left()} countdownKind={game.summary().countdownKind} />
       <Stat label="Combo" hot={game.state().combo >= 3}>
         <span
           class="flex h-[18px] items-center gap-1"
@@ -175,9 +187,50 @@ export function Hud(props: { game: DailyGame; hintNextWindow?: boolean }) {
       <Show when={showNextWindowHint(left(), props.hintNextWindow ?? previewHintNextWindow())}>
         <p class="attempts-next-hint">{nextAttemptsAtCopy()}</p>
       </Show>
-      <Show when={left() === 0}>
+      {/* The finished overlay already shows this countdown; keep the banner only when it would otherwise disappear. */}
+      <Show when={left() === 0 && !(game.finished() && !game.summary().dayOver)}>
         <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen={!playing()} capitalize />
       </Show>
+    </div>
+  );
+}
+
+export function FreeHud(props: { game: FreeGame }) {
+  const game = props.game;
+  const bestEaten = () => Math.max(game.best()?.eaten ?? 0, game.eaten());
+  const beatingRecord = () => {
+    const prev = game.best()?.eaten ?? 0;
+    return prev > 0 && game.eaten() > prev;
+  };
+  return (
+    <div class="flex w-full flex-col gap-1.5" data-hud>
+      <div class="grid w-full grid-cols-2 gap-2">
+        <Stat label="Récord" hot={beatingRecord()}>
+          <span class="flex items-center gap-2">
+            <TrophyIcon size={16} class={beatingRecord() ? 'shrink-0 text-accent' : 'shrink-0 text-muted'} />
+            <span class="font-mono text-lg font-semibold leading-none tabular-nums">
+              {bestEaten() > 0 ? bestEaten() : '—'}
+            </span>
+            <Show when={game.best()?.rank !== undefined}>
+              <span class="font-mono text-xs text-muted tabular-nums">#{game.best()?.rank}</span>
+            </Show>
+          </span>
+          <span class="text-xs leading-none text-muted">
+            {beatingRecord() ? '¡Nuevo récord!' : 'Sin combos · libre'}
+          </span>
+        </Stat>
+        <Stat label="Comidos">
+          <span class="flex items-center gap-2">
+            <PotIcon size={16} class="shrink-0 text-accent" />
+            <span class="font-mono text-lg font-semibold leading-none tabular-nums" aria-live="polite">
+              {game.eaten()}
+            </span>
+          </span>
+          <span class="font-mono text-xs leading-none text-muted tabular-nums">
+            {game.state().pieceIndex} {pluralize(game.state().pieceIndex, 'plato', 'platos')}
+          </span>
+        </Stat>
+      </div>
     </div>
   );
 }
@@ -219,7 +272,7 @@ function ItemButton(props: {
   );
 }
 
-export function Hint(props: { game: DailyGame }) {
+export function Hint(props: { game: PlayableGame }) {
   return (
     <p
       class="flex h-5 w-full shrink-0 items-center justify-center text-center text-xs leading-none"
@@ -243,25 +296,25 @@ export function Hint(props: { game: DailyGame }) {
 }
 
 // The waiting platos use the mesa's own --cell-size, so they look exactly like what lands on it.
-function CurrentPlatos(props: { game: DailyGame }) {
-  const game = props.game;
+function CurrentPlatos(props: { game: PlayableGame }) {
+  const game = () => props.game;
   return (
-    <Show when={game.currentPiece()}>
+    <Show when={game().currentPiece()}>
       {(piece) => (
         <button
           type="button"
           class="push relative h-full p-1 ring-2 ring-accent"
-          data-nudge={game.lockNudge() ? '' : undefined}
+          data-nudge={game().lockNudge() ? '' : undefined}
           aria-label={
-            game.canRotate()
-              ? `Tus platos, en ${game.orientation()}. Toca para girarlos`
-              : `Tus platos, en ${game.orientation()}, no se pueden girar`
+            game().canRotate()
+              ? `Tus platos, en ${game().orientation()}. Toca para girarlos`
+              : `Tus platos, en ${game().orientation()}, no se pueden girar`
           }
-          onClick={() => game.rotate()}
+          onClick={() => game().rotate()}
         >
-          <Piece piece={piece()} orientation={game.orientation()} size="var(--cell-size)" />
+          <Piece piece={piece()} orientation={game().orientation()} size="var(--cell-size)" />
           <span class="absolute top-1.5 left-1.5 flex text-muted">
-            <Show when={game.canRotate()} fallback={<LockIcon size={14} />}>
+            <Show when={game().canRotate()} fallback={<LockIcon size={14} />}>
               <RotateIcon size={14} class="text-accent" />
             </Show>
           </span>
@@ -271,32 +324,32 @@ function CurrentPlatos(props: { game: DailyGame }) {
   );
 }
 
-export function Dock(props: { game: DailyGame }) {
-  const game = props.game;
-  const inventory = () => game.state().inventory;
+export function Dock(props: { game: PlayableGame }) {
+  const game = () => props.game;
+  const inventory = () => game().state().inventory;
   return (
     <div class="dock">
-      <CurrentPlatos game={game} />
+      <CurrentPlatos game={props.game} />
       <ItemButton
-        name={game.chiliArmed() ? 'Cancelar' : 'Charapita'}
+        name={game().chiliArmed() ? 'Cancelar' : 'Charapita'}
         description="Quema un área de 3×3 para hacer espacio"
         icon={<CharapitaIcon size={34} />}
         count={inventory().chili}
         activeTurns={0}
-        tone={game.chiliArmed() ? 'danger' : undefined}
-        pressed={game.chiliArmed()}
-        disabled={inventory().chili === 0 || game.busy()}
-        onClick={() => game.toggleChili()}
+        tone={game().chiliArmed() ? 'danger' : undefined}
+        pressed={game().chiliArmed()}
+        disabled={inventory().chili === 0 || game().busy()}
+        onClick={() => game().toggleChili()}
       />
       <ItemButton
         name="Giro"
         description={`Permite girar tus platos por ${ITEM_TURNS} turnos`}
         icon={<RotateIcon size={24} />}
         count={inventory().rotate}
-        activeTurns={game.state().rotateTurns}
-        tone={game.canRotate() ? 'accent' : undefined}
-        disabled={game.busy() || (inventory().rotate === 0 && !game.canRotate())}
-        onClick={() => game.activate('rotate')}
+        activeTurns={game().state().rotateTurns}
+        tone={game().canRotate() ? 'accent' : undefined}
+        disabled={game().busy() || (inventory().rotate === 0 && !game().canRotate())}
+        onClick={() => game().activate('rotate')}
       />
     </div>
   );

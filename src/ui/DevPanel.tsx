@@ -2,7 +2,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from 
 import { toast } from '@ui-sdk/solid/toast';
 import { createSignal } from 'solid-js';
 import { resetAll } from '../storage';
-import type { DailyGame } from './daily-game';
+import type { PlayableGame } from './game-controller';
 import { CloseIcon } from './icons';
 
 function DevAction(props: { label: string; detail: string; onClick: () => void }) {
@@ -37,7 +37,7 @@ function applyDevSkin(useSkin2: boolean) {
 }
 
 // Only rendered under `import.meta.env.DEV`, so none of this reaches the production build.
-export function DevPanel(props: { game: DailyGame }) {
+export function DevPanel(props: { game: PlayableGame }) {
   const [open, setOpen] = createSignal(false);
   const [status, setStatus] = createSignal('');
   const [skin2, setSkin2] = createSignal(readDevSkin());
@@ -50,8 +50,13 @@ export function DevPanel(props: { game: DailyGame }) {
     setStatus(next ? 'Usando skin-new.webp (stickers).' : 'Usando skin.webp (actual).');
   }
 
-  async function addFakePlayer(emptied: boolean) {
-    const url = emptied ? '/api/dev/fake-player?emptied=1' : '/api/dev/fake-player';
+  async function addFakePlayer(kind: 'daily' | 'emptied' | 'free') {
+    const url =
+      kind === 'emptied'
+        ? '/api/dev/fake-player?emptied=1'
+        : kind === 'free'
+          ? '/api/dev/fake-player?free=1'
+          : '/api/dev/fake-player';
     const response = await fetch(url, { method: 'POST' }).catch(() => null);
     if (!response?.ok) return setStatus('No se pudo: ¿corre `bun run dev:server` con .dev.vars?');
     const { name, eaten } = (await response.json()) as { name: string; eaten: number };
@@ -95,12 +100,17 @@ export function DevPanel(props: { game: DailyGame }) {
             <DevAction
               label="Agregar persona al ranking"
               detail="Alguien inventado con un intento de hoy"
-              onClick={() => addFakePlayer(false)}
+              onClick={() => addFakePlayer('daily')}
             />
             <DevAction
               label="Agregar persona que vació la olla"
               detail="Aparece en Hoy con 365 y en la pestaña Olla vacía"
-              onClick={() => addFakePlayer(true)}
+              onClick={() => addFakePlayer('emptied')}
+            />
+            <DevAction
+              label="Agregar persona al ranking libre"
+              detail="Aparece en la pestaña Libre con una marca aleatoria"
+              onClick={() => addFakePlayer('free')}
             />
             <DevAction
               label="Reiniciar datos"

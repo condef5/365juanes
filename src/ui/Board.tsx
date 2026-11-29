@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { BOARD_SIZE, canPlace, chiliArea, FIGURES, placementCells } from '../engine/game';
 import { click } from '../sound';
 import { cellAtBoardLocal } from './board-hit';
-import type { DailyGame } from './daily-game';
+import type { PlayableGame } from './game-controller';
 import { spriteStyle } from './sprite';
 
 function cellLabel(index: number, figure: number | null) {
@@ -12,25 +12,25 @@ function cellLabel(index: number, figure: number | null) {
   return `Fila ${row}, columna ${col}, ${content}`;
 }
 
-export function Board(props: { game: DailyGame }) {
-  const game = props.game;
+export function Board(props: { game: PlayableGame }) {
+  const game = () => props.game;
   const [hovered, setHovered] = createSignal<number | null>(null);
   const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, i) => i);
 
   const preview = createMemo(() => {
     const cell = hovered();
-    if (cell === null || game.busy()) return null;
-    if (game.chiliArmed()) {
+    if (cell === null || game().busy()) return null;
+    if (game().chiliArmed()) {
       const area = chiliArea(cell);
-      return { cells: area, ok: area.some((c) => game.board()[c] !== null), chili: true };
+      return { cells: area, ok: area.some((c) => game().board()[c] !== null), chili: true };
     }
-    const target = placementCells(cell, game.orientation());
+    const target = placementCells(cell, game().orientation());
     if (!target) return null;
-    return { cells: target, ok: canPlace(game.board(), cell, game.orientation()), chili: false };
+    return { cells: target, ok: canPlace(game().board(), cell, game().orientation()), chili: false };
   });
 
   const floatAt = createMemo(() => {
-    const turn = game.clearing();
+    const turn = game().clearing();
     // Charapita burns clear space but are not eaten, so they get no +N float.
     if (!turn || turn.kind !== 'place' || turn.cleared.length === 0) return null;
     const avg = (pick: (c: number) => number) =>
@@ -45,7 +45,7 @@ export function Board(props: { game: DailyGame }) {
   });
 
   function hover(cell: number, withSound = false) {
-    if (hovered() === cell || game.busy()) return;
+    if (hovered() === cell || game().busy()) return;
     setHovered(cell);
     if (withSound) click('hover');
   }
@@ -84,7 +84,7 @@ export function Board(props: { game: DailyGame }) {
   // A finger previews while it is down and places on release, so one tap is enough;
   // releasing capture lets the preview follow the finger across cells.
   function press(event: PointerEvent, cell: number) {
-    if (game.busy()) return;
+    if (game().busy()) return;
     click('place', 'press');
     setHovered(cell);
     if (event.pointerType !== 'touch') return;
@@ -116,14 +116,14 @@ export function Board(props: { game: DailyGame }) {
     if (event.pointerType === 'touch') {
       const cell = touch?.pointer === event.pointerId ? touch.cell : null;
       endTouch();
-      if (cell !== null) game.tapCell(cell);
+      if (cell !== null) game().tapCell(cell);
       return;
     }
     const cell = cellFrom(event.target as Element);
     if (cell === null) return;
     // The cell just got filled; hide the preview until the pointer moves to another cell.
     setHovered(null);
-    game.tapCell(cell);
+    game().tapCell(cell);
   }
 
   function onKeyDown(event: KeyboardEvent, cell: number) {
@@ -146,20 +146,24 @@ export function Board(props: { game: DailyGame }) {
     <div
       ref={(el) => { boardEl = el; }}
       class="board"
-      data-shake={game.clearing()?.kind === 'chili' || (floatAt()?.combo ?? 0) >= 3 ? 'true' : 'false'}
-      data-chili={game.chiliArmed() ? '' : undefined}
+      data-shake={
+        game().clearing()?.kind === 'chili' || (floatAt()?.combo ?? 0) >= 3 || (floatAt()?.lines ?? 0) >= 2
+          ? 'true'
+          : 'false'
+      }
+      data-chili={game().chiliArmed() ? '' : undefined}
       onPointerMove={movePointer}
       onPointerUp={release}
       onPointerLeave={endTouch}
       onPointerCancel={endTouch}
       onContextMenu={(event) => {
         event.preventDefault();
-        game.rotate();
+        game().rotate();
       }}
     >
       <For each={cells}>
         {(index) => {
-          const figure = () => game.board()[index] ?? null;
+          const figure = () => game().board()[index] ?? null;
           const previewState = () => {
             const p = preview();
             if (!p || !p.cells.includes(index)) return undefined;
@@ -168,7 +172,7 @@ export function Board(props: { game: DailyGame }) {
           };
           const ghostFigure = () => {
             const p = preview();
-            const piece = game.currentPiece();
+            const piece = game().currentPiece();
             if (!p?.ok || p.chili || !piece) return null;
             const slot = p.cells.indexOf(index);
             return slot === -1 ? null : piece[slot]!;
@@ -179,10 +183,10 @@ export function Board(props: { game: DailyGame }) {
               class="cell"
               data-cell={index}
               data-preview={previewState()}
-              data-invalid={game.rejected().includes(index) ? '' : undefined}
-              data-clearing={game.clearing()?.cleared.includes(index) ? '' : undefined}
+              data-invalid={game().rejected().includes(index) ? '' : undefined}
+              data-clearing={game().clearing()?.cleared.includes(index) ? '' : undefined}
               aria-label={cellLabel(index, figure())}
-              disabled={game.state().status !== 'playing'}
+              disabled={game().state().status !== 'playing'}
               onPointerDown={(event) => press(event, index)}
               onFocus={(event) => event.currentTarget.matches(':focus-visible') && hover(index)}
               onKeyDown={(event) => {
@@ -190,7 +194,7 @@ export function Board(props: { game: DailyGame }) {
                   event.preventDefault();
                   if (!event.repeat) click('place', 'press');
                   setHovered(null);
-                  game.tapCell(index);
+                  game().tapCell(index);
                 } else {
                   onKeyDown(event, index);
                 }

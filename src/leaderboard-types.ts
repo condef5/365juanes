@@ -23,3 +23,27 @@ export type HallEntry = { rank: number; name: string; city: string | null; times
 export type HallResponse = { top: HallEntry[]; you: HallEntry | null };
 
 export type SubmitResponse = { eaten: number; attempts: number; rank: number; total: number };
+
+// Free mode: endless, no combos, unlimited attempts. Keeps each player's personal best.
+export type FreeLeaderboardEntry = {
+  name: string;
+  city: string | null;
+  eaten: number;
+  pieces: number;
+  rank: number;
+  you: boolean;
+};
+
+export type FreeLeaderboardResponse = {
+  top: FreeLeaderboardEntry[];
+  you: FreeLeaderboardEntry | null;
+  standing: Standing | null;
+};
+
+export type FreeSubmitResponse = {
+  eaten: number;
+  bestEaten: number;
+  rank: number;
+  total: number;
+  improved: boolean;
+};

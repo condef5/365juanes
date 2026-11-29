@@ -6,7 +6,10 @@ import {
   hallCheer,
   HINT_NEXT_WINDOW_WHEN_ONE,
   intentosLabel,
+  compactWaitCopy,
+  dailyFinishLines,
   intentosSubline,
+  PLAY_FREE_WHILE_WAITING,
   nextAttemptsAtCopy,
   nextAttemptsCopy,
   nextAttemptsLabel,
@@ -73,6 +76,34 @@ test('intentosLabel and intentosSubline describe remaining tries, including the 
   expect(intentosSubline(1)).toBe('el último en la olla');
   expect(intentosLabel(0)).toBe('Intentos');
   expect(intentosSubline(0)).toBe('la olla descansa');
+  expect(intentosSubline(0, { ms: (1 * 3600 + 56 * 60) * 1000, kind: 'next' })).toBe('vuelve en 1h 56m');
+  expect(intentosSubline(0, { ms: 45 * 1000, kind: 'next' })).toBe('vuelve en menos de 1m');
+  expect(intentosSubline(0, { ms: 3 * 3600 * 1000, kind: 'tomorrow' })).toBe('vuelve mañana');
+});
+
+test('compactWaitCopy drops seconds so it fits the INTENTOS card', () => {
+  expect(compactWaitCopy((2 * 3600 + 5 * 60) * 1000)).toBe('2h 5m');
+  expect(compactWaitCopy(60 * 1000)).toBe('1m');
+  expect(compactWaitCopy(2 * 3600 * 1000)).toBe('2h');
+});
+
+test('dailyFinishLines names the missing juanes and today\'s best', () => {
+  expect(dailyFinishLines(235, 235, false)).toEqual({
+    headline: 'Se llenó la mesa. Comiste 235 juanes.',
+    detail: 'Te faltaron 130 juanes para vaciar la olla.',
+    best: 'Tu mejor hoy: 235.',
+  });
+  expect(dailyFinishLines(364, 364, false).detail).toBe('Te faltó 1 juane para vaciar la olla.');
+  expect(dailyFinishLines(200, 280, false)).toMatchObject({
+    detail: 'Te faltaron 165 juanes para vaciar la olla.',
+    best: 'Tu mejor hoy: 280.',
+  });
+  expect(dailyFinishLines(365, 365, true)).toEqual({
+    headline: '¡Te comiste los 365 juanes!',
+    detail: null,
+    best: null,
+  });
+  expect(PLAY_FREE_WHILE_WAITING).toBe('Jugar libre mientras esperas');
 });
 
 test('retryAttemptsCopy names how many tries are left, including the next board', () => {

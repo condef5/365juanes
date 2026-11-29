@@ -1,25 +1,45 @@
 import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } from '@ui-sdk/solid/toast';
 import { createSignal, lazy, Loading, onSettled, Show } from 'solid-js';
-import { fetchStats, NameError, redeemTransfer, saveName as claimName, submitScore, type TransferRedeem } from '../api';
+import {
+  fetchStats,
+  NameError,
+  redeemTransfer,
+  saveName as claimName,
+  submitFreeScore,
+  submitScore,
+  type TransferRedeem,
+} from '../api';
 import { cleanName, isAllowedName } from '../names';
 import { dayNumber } from '../engine/day';
+import { isGrantRun, replayFinishedFree, resolveFreePending } from '../free-sync';
 import { sendPendingPlays } from '../sync';
 import { summarize } from '../engine/attempts';
 import { eaten, type Item, ITEM_TURNS, POT_SIZE } from '../engine/game';
-import { shareText } from '../share';
+import { shareFreeText, shareText } from '../share';
 import { clicky, preload, setMuted } from '../sound';
-import { CloseIcon, HelpIcon, PlayerIcon, RotateIcon, SoundOffIcon, SoundOnIcon, TrophyIcon } from './icons';
-import { type DayResult, type HintId, storage, withSavedAttempt } from '../storage';
+import {
+  CloseIcon,
+  HelpIcon,
+  InfinityIcon,
+  PlayerIcon,
+  RotateIcon,
+  SoundOffIcon,
+  SoundOnIcon,
+  TrophyIcon,
+} from './icons';
+import { type DayResult, type GameMode, type HintId, storage, withSavedAttempt } from '../storage';
 import { normalizeCode } from '../transfer';
 import { Board } from './Board';
 import { createDailyGame } from './daily-game';
-import { AttemptsCountdown, Dock, Hint, Hud } from './Hud';
-import { Leaderboard } from './Leaderboard';
+import { createFreeGame, type FreeRunEnd } from './free-game';
+import { FreeResults } from './FreeResults';
+import { AttemptsCountdown, Dock, FreeHud, Hint, Hud } from './Hud';
+import { Leaderboard, type RankingTab } from './Leaderboard';
 import { Results } from './Results';
 import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
 import { Tutorial, type TutorialMode } from './Tutorial';
 import { copyText } from './copy';
-import { retryAttemptsCopy } from './format';
+import { dailyFinishLines, PLAY_FREE_WHILE_WAITING, retryAttemptsCopy } from './format';
 import { isPreviewingAttempts, previewAttemptsLeft, previewResultsOpen } from './preview';
 import { Player, type PlayerIntent } from './Player';
 
@@ -33,9 +53,27 @@ function maybeResetOnboarding() {
   storage.resetOnboarding();
 }
 
+function initialMode(): GameMode {
+  const param = new URL(location.href).searchParams.get('mode');
+  if (param === 'free' || param === 'daily') return param;
+  return storage.mode();
+}
+
+function DailyFinishMessage(props: { eaten: number; bestToday: number; complete: boolean }) {
+  const copy = () => dailyFinishLines(props.eaten, props.bestToday, props.complete);
+  return (
+    <div class="flex flex-col gap-1 text-center text-sm text-muted">
+      <p>{copy().headline}</p>
+      <Show when={copy().detail}>{(detail) => <p>{detail()}</p>}</Show>
+      <Show when={copy().best}>{(best) => <p>{best()}</p>}</Show>
+    </div>
+  );
+}
+
 export function App() {
   maybeResetOnboarding();
   const day = dayNumber();
+  const [mode, setMode] = createSignal<GameMode>(initialMode());
   const game = createDailyGame(day, {
     onAttemptEnd: endAttempt,
     onReward: announceReward,
@@ -44,6 +82,13 @@ export function App() {
     onRotateLocked: () => teachHint('rotate', rotateHintCopy),
     onActivateRotate: () => teachHint('rotate', rotateHintCopy),
   });
+  const freeGame = createFreeGame({
+    onRunEnd: endFreeRun,
+    onStuck: () => teachHint('chili', chiliHintCopy),
+    onRotateLocked: () => teachHint('rotate', rotateHintCopy),
+    onActivateRotate: () => teachHint('rotate', rotateHintCopy),
+  });
+  const activeGame = () => (mode() === 'free' ? freeGame : game);
   const [playerId, setPlayerId] = createSignal(storage.playerId());
   const pendingTransfer = normalizeCode(new URL(location.href).searchParams.get('transfer') ?? '');
 
@@ -54,11 +99,27 @@ export function App() {
     !storage.tutorialSeen() && !pendingTransfer && !isPreviewingAttempts(),
   );
   const [resultsOpen, setResultsOpen] = createSignal(previewResultsOpen());
+  const [freeResultsOpen, setFreeResultsOpen] = createSignal(false);
   const [rankingOpen, setRankingOpen] = createSignal(false);
+  const [rankingTab, setRankingTab] = createSignal<RankingTab>('today');
   const [playerOpen, setPlayerOpen] = createSignal(!!pendingTransfer);
   const [playerIntent, setPlayerIntent] = createSignal<PlayerIntent>('home');
   const [muted, setMutedSignal] = createSignal(storage.muted());
   const [transferPrompt, setTransferPrompt] = createSignal<string | null>(pendingTransfer);
+
+  function switchMode(next: GameMode) {
+    if (mode() === next) return;
+    setResultsOpen(false);
+    setFreeResultsOpen(false);
+    if (next === 'daily') game.syncWindows();
+    setMode(next);
+    storage.setMode(next);
+  }
+
+  function openRanking(tab?: RankingTab) {
+    setRankingTab(tab ?? (mode() === 'free' ? 'free' : 'today'));
+    setRankingOpen(true);
+  }
 
   function saveResult(patch: Partial<DayResult>) {
     const { best, finished, reserved } = summarize(game.puzzle, storage.play(day), { reserved: game.summary().reserved });
@@ -87,6 +148,7 @@ export function App() {
     setPlayerIntent(intent);
     setRankingOpen(false);
     setResultsOpen(false);
+    setFreeResultsOpen(false);
     setPlayerOpen(true);
   }
 
@@ -106,6 +168,9 @@ export function App() {
     if (nextHistory[day]) nextHistory[day] = { ...nextHistory[day]!, submitted: 0 };
     storage.setHistory(nextHistory);
     storage.setServerToday({ ...result.today, day: result.today.day || day });
+    storage.setFreeRun(null);
+    storage.setFreePending(null);
+    storage.setFreeBest(result.freeBest !== undefined ? { eaten: result.freeBest, pieces: 0 } : null);
     setPlayerId(result.playerId);
     setPlayerName(result.name);
     setHistory(nextHistory);
@@ -162,6 +227,36 @@ export function App() {
     });
   }
 
+  function validFinishedPending() {
+    const pending = resolveFreePending(storage.freePending(), storage.freeRun());
+    if (!pending) {
+      storage.setFreePending(null);
+      return null;
+    }
+    storage.setFreePending(pending);
+    const finished = replayFinishedFree(pending);
+    if (finished) freeGame.updateBest({ eaten: finished.eaten, pieces: finished.pieces });
+    return pending;
+  }
+
+  async function submitFreePending(name: string) {
+    const pending = validFinishedPending();
+    if (!pending) return;
+    try {
+      const response = await submitFreeScore({
+        playerId: playerId(),
+        name,
+        seed: pending.seed,
+        actions: pending.actions,
+      });
+      freeGame.updateBest({ eaten: response.bestEaten, rank: response.rank, total: response.total });
+      storage.setFreePending(null);
+    } catch (error) {
+      if (error instanceof NameError) setName('');
+      throw error;
+    }
+  }
+
   // Claims or changes the name on the server, then sends any finished attempt that was waiting for it.
   async function saveName(raw: string) {
     const name = cleanName(raw);
@@ -169,6 +264,7 @@ export function App() {
     await claimName(playerId(), name);
     setName(name);
     await submitPending(name);
+    await submitFreePending(name);
   }
 
   function teachHint(id: HintId, copy: { title: string; description: string }) {
@@ -193,6 +289,26 @@ export function App() {
     }
   }
 
+  function endFreeRun(result: FreeRunEnd) {
+    const hasGrant = isGrantRun(result.actions);
+    if (!hasGrant) {
+      const prevPending = replayFinishedFree(resolveFreePending(storage.freePending(), storage.freeRun()));
+      const prevPendingEaten = prevPending?.eaten ?? -1;
+      if (eaten(result.state) >= prevPendingEaten) {
+        storage.setFreePending({ seed: result.seed, actions: [...result.actions] });
+      }
+    }
+    setTimeout(() => setFreeResultsOpen(true), 700);
+    if (playerName() && !hasGrant) {
+      submitFreePending(playerName()).catch(warnUnsaved);
+    }
+  }
+
+  function playFreeAgain() {
+    setFreeResultsOpen(false);
+    freeGame.newRun();
+  }
+
   function retry() {
     setResultsOpen(false);
     game.newAttempt();
@@ -215,10 +331,7 @@ export function App() {
     toast(`¡Combo! Ganaste ${names[item]}`, { description: where });
   }
 
-  async function share() {
-    const { best } = game.summary();
-    if (!best) return;
-    const text = shareText(day, best, game.summary().finished.length, location.origin);
+  async function shareTextWithFallback(text: string) {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
       try {
         await navigator.share({ text });
@@ -232,6 +345,19 @@ export function App() {
     } else {
       toast('No se pudo copiar', { description: 'Tu navegador bloqueó el portapapeles.' });
     }
+  }
+
+  async function share() {
+    const { best } = game.summary();
+    if (!best) return;
+    await shareTextWithFallback(shareText(day, best, game.summary().finished.length, location.origin));
+  }
+
+  async function shareFree() {
+    const state = freeGame.state();
+    const bestEaten = Math.max(freeGame.best()?.eaten ?? 0, eaten(state));
+    const url = `${location.origin}/?mode=free`;
+    await shareTextWithFallback(shareFreeText(state, bestEaten, url));
   }
 
   onSettled(() => {
@@ -259,6 +385,9 @@ export function App() {
           usedNumbers: stats.today.usedNumbers ?? [],
           attempts: stats.today.attempts,
         });
+        if (stats.freeBest !== undefined) {
+          freeGame.updateBest({ eaten: stats.freeBest });
+        }
         // Finished plays this phone has that the server lacks (an older build sent them under a
         // reused number and they were dropped): send them now, replayed and checked as usual.
         const onServer = stats.today.usedNumbers?.length ?? stats.today.attempts;
@@ -267,10 +396,14 @@ export function App() {
         }
       })
       .catch(() => {});
+    validFinishedPending();
+    if (playerName() && storage.freePending()) {
+      submitFreePending(playerName()).catch(warnUnsaved);
+    }
     addEventListener('pointerdown', preload, { once: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
-      if (event.key === 'r' || event.key === 'R') game.rotate();
+      if (event.key === 'r' || event.key === 'R') activeGame().rotate();
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
@@ -306,7 +439,8 @@ export function App() {
           </button>
         </div>
         <h1 class="font-mono text-xl font-semibold tracking-tight">
-          365 juanes <span class="text-accent">#{day}</span>
+          365 juanes{' '}
+          <span class="text-accent">{mode() === 'free' ? 'libre' : `#${day}`}</span>
         </h1>
         <div class="flex gap-2">
           <button
@@ -315,7 +449,7 @@ export function App() {
             data-shape="round"
             aria-label="Ranking"
             ref={clicky()}
-            onClick={() => setRankingOpen(true)}
+            onClick={() => openRanking()}
           >
             <TrophyIcon />
           </button>
@@ -336,37 +470,110 @@ export function App() {
         </div>
       </header>
 
-      <Hud game={game} />
+      <nav
+        aria-label="Modo de juego"
+        class="grid w-full grid-cols-2 gap-1 rounded-lg bg-surface p-1"
+      >
+        <button
+          type="button"
+          aria-pressed={mode() === 'daily' ? 'true' : 'false'}
+          class={[
+            'flex items-center justify-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors',
+            mode() === 'daily'
+              ? 'bg-raised text-ink ring-1 ring-accent'
+              : 'text-muted hover:text-ink',
+          ]}
+          ref={clicky()}
+          onClick={() => switchMode('daily')}
+        >
+          <span>Diario</span>
+          <span class="font-mono opacity-80">#{day}</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode() === 'free' ? 'true' : 'false'}
+          class={[
+            'flex items-center justify-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors',
+            mode() === 'free'
+              ? 'bg-raised text-ink ring-1 ring-accent'
+              : 'text-muted hover:text-ink',
+          ]}
+          ref={clicky()}
+          onClick={() => switchMode('free')}
+        >
+          <InfinityIcon size={14} class={mode() === 'free' ? 'text-accent' : 'text-muted'} />
+          <span>Libre</span>
+        </button>
+      </nav>
+
+      <Show when={mode() === 'free'} fallback={<Hud game={game} />}>
+        <FreeHud game={freeGame} />
+      </Show>
       <div class="board-area">
-        <div class="play">
-          <Board game={game} />
+        <div class="play" data-finished={activeGame().finished() ? '' : undefined}>
+          <Board game={activeGame()} />
           <Show
-            when={game.finished()}
+            when={activeGame().finished()}
             fallback={
               <>
-                <Hint game={game} />
-                <Dock game={game} />
+                <Hint game={activeGame()} />
+                <Dock game={activeGame()} />
               </>
             }
           >
-            <div class="flex w-full flex-col gap-3">
-              <p class="text-center text-sm text-muted">
-                {game.state().status === 'complete' || (game.summary().reservedOver && history()[day]?.status === 'complete')
-                  ? `¡Te comiste los ${POT_SIZE} juanes!`
-                  : `Se llenó la mesa. Comiste ${game.eaten()} juanes.`}
-              </p>
-              <Show when={previewAttemptsLeft() !== null ? previewAttemptsLeft()! > 0 : game.summary().canRetry}>
-                <button type="button" class="push w-full" data-tone="accent" data-retry ref={clicky()} onClick={retry}>
-                  <RotateIcon size={18} /> {retryAttemptsCopy(previewAttemptsLeft() ?? game.summary().attemptsLeft)}
+            <Show
+              when={mode() === 'free'}
+              fallback={
+                <div class="flex w-full flex-col gap-3">
+                  <DailyFinishMessage
+                    eaten={game.eaten()}
+                    bestToday={Math.max(
+                      game.eaten(),
+                      history()[day]?.eaten ?? 0,
+                      game.summary().best ? eaten(game.summary().best!) : 0,
+                    )}
+                    complete={
+                      game.state().status === 'complete' ||
+                      (game.summary().reservedOver && history()[day]?.status === 'complete')
+                    }
+                  />
+                  <Show when={previewAttemptsLeft() !== null ? previewAttemptsLeft()! > 0 : game.summary().canRetry}>
+                    <button type="button" class="push w-full" data-tone="accent" data-retry ref={clicky()} onClick={retry}>
+                      <RotateIcon size={18} /> {retryAttemptsCopy(previewAttemptsLeft() ?? game.summary().attemptsLeft)}
+                    </button>
+                  </Show>
+                  <Show when={(previewAttemptsLeft() !== null ? previewAttemptsLeft() === 0 : game.summary().attemptsOver) && !game.summary().dayOver}>
+                    <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen capitalize />
+                  </Show>
+                  <Show when={(previewAttemptsLeft() !== null ? previewAttemptsLeft() === 0 : game.summary().attemptsOver) || game.summary().dayOver}>
+                    <button
+                      type="button"
+                      class="push w-full"
+                      data-tone="accent"
+                      ref={clicky()}
+                      onClick={() => switchMode('free')}
+                    >
+                      <InfinityIcon size={18} /> {PLAY_FREE_WHILE_WAITING}
+                    </button>
+                  </Show>
+                  <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
+                    Ver resultados
+                  </button>
+                </div>
+              }
+            >
+              <div class="flex w-full flex-col gap-3">
+                <p class="text-center text-sm text-muted">
+                  Se llenó la mesa. Comiste <b class="font-mono text-ink">{freeGame.eaten()}</b> juanes.
+                </p>
+                <button type="button" class="push w-full" data-tone="accent" ref={clicky()} onClick={playFreeAgain}>
+                  <RotateIcon size={18} /> Jugar de nuevo
                 </button>
-              </Show>
-              <Show when={(previewAttemptsLeft() !== null ? previewAttemptsLeft() === 0 : game.summary().attemptsOver) && !game.summary().dayOver}>
-                <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen capitalize />
-              </Show>
-              <button type="button" class="push w-full" ref={clicky()} onClick={() => setResultsOpen(true)}>
-                Ver resultados
-              </button>
-            </div>
+                <button type="button" class="push w-full" ref={clicky()} onClick={() => setFreeResultsOpen(true)}>
+                  Ver resultados
+                </button>
+              </div>
+            </Show>
           </Show>
         </div>
       </div>
@@ -382,11 +589,16 @@ export function App() {
       <Leaderboard
         open={rankingOpen()}
         onOpenChange={setRankingOpen}
+        defaultTab={rankingTab()}
         day={day}
         playerId={playerId()}
         playerName={playerName()}
         onSaveName={saveName}
         onOpenPlayer={openPlayer}
+        onPlayFree={() => {
+          setRankingOpen(false);
+          switchMode('free');
+        }}
         history={history()}
       />
       <Player
@@ -404,7 +616,7 @@ export function App() {
           clearTransferQuery();
         }}
       />
-      <Show when={game.finished() || previewResultsOpen()}>
+      <Show when={mode() === 'daily' && (game.finished() || previewResultsOpen())}>
         <Results
           open={resultsOpen()}
           onOpenChange={setResultsOpen}
@@ -420,14 +632,38 @@ export function App() {
           onShare={share}
           onShowRanking={() => {
             setResultsOpen(false);
-            setRankingOpen(true);
+            openRanking('today');
+          }}
+          onPlayFree={() => {
+            setResultsOpen(false);
+            switchMode('free');
+          }}
+        />
+      </Show>
+      <Show when={mode() === 'free' && freeGame.finished()}>
+        <FreeResults
+          open={freeResultsOpen()}
+          onOpenChange={setFreeResultsOpen}
+          eaten={freeGame.eaten()}
+          pieces={freeGame.state().pieceIndex}
+          best={freeGame.best()}
+          previousBest={freeGame.lastRecordBefore()}
+          isNewRecord={freeGame.lastWasNewRecord()}
+          playerName={playerName()}
+          onSaveName={saveName}
+          onOpenPlayer={openPlayer}
+          onPlayAgain={playFreeAgain}
+          onShare={shareFree}
+          onShowRanking={() => {
+            setFreeResultsOpen(false);
+            openRanking('free');
           }}
         />
       </Show>
     </main>
       {DevPanel && (
         <Loading fallback={null}>
-          <DevPanel game={game} />
+          <DevPanel game={activeGame()} />
         </Loading>
       )}
       <ToastRegion side="top" align="center">

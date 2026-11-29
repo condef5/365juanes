@@ -2,16 +2,40 @@ import type { D1Database, IncomingRequestCfProperties } from '@cloudflare/worker
 import { ATTEMPTS_PER_DAY } from '../src/engine/attempts';
 import { attemptRejection } from '../src/engine/windows';
 import { dayNumber, dayStartUtc } from '../src/engine/day';
-import { type Action, CELL_COUNT, MAX_PIECES, POT_SIZE, puzzleFor, replay } from '../src/engine/game';
-import type { HallEntry, HallResponse, LeaderboardEntry, LeaderboardResponse, Standing, SubmitResponse } from '../src/leaderboard-types';
+import {
+  type Action,
+  CELL_COUNT,
+  eaten as countEaten,
+  freePuzzle,
+  MAX_FREE_ACTIONS,
+  MAX_PIECES,
+  POT_SIZE,
+  puzzleFor,
+  replay,
+} from '../src/engine/game';
+import type {
+  FreeLeaderboardEntry,
+  FreeLeaderboardResponse,
+  FreeSubmitResponse,
+  HallEntry,
+  HallResponse,
+  LeaderboardEntry,
+  LeaderboardResponse,
+  Standing,
+  SubmitResponse,
+} from '../src/leaderboard-types';
 import { cleanName, isAllowedName, NAME_RELEASE_MS, nameKey, RELEASED_NAME } from '../src/names';
 import { issueCode, loadStats, redeemCode } from './transfer';
 import {
+  FREE_STANDING,
+  FREE_TOP,
+  FREE_VIEWER_STANDING,
   HALL,
   INSERT_ATTEMPT,
   RELEASE_PLAYER,
   STANDING,
   TOP,
+  UPSERT_FREE_BEST,
   VIEWER_STANDING,
   isSameResult,
   RAISE_BEST_COMBO,
@@ -27,6 +51,7 @@ const cityOf = (request: Request) =>
   ((request as { cf?: IncomingRequestCfProperties }).cf?.city as string | undefined) ?? null;
 
 type Submission = { playerId: string; name: string; day: number; attempt: number; actions: Action[] };
+type FreeSubmission = { playerId: string; name: string; seed: number; actions: Action[] };
 
 const isCell = (cell: unknown): cell is number =>
   typeof cell === 'number' && Number.isInteger(cell) && cell >= 0 && cell < CELL_COUNT;
@@ -63,6 +88,22 @@ function parseSubmission(body: unknown): Submission | null {
   return { playerId, name: clean, day, attempt, actions: parsed };
 }
 
+function parseFreeSubmission(body: unknown): FreeSubmission | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { playerId, name, seed, actions } = body as Record<string, unknown>;
+  const clean = cleanName(name);
+  if (!isPlayerId(playerId) || !clean) return null;
+  if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 1 || seed > 0xffffffff) return null;
+  if (!Array.isArray(actions) || actions.length === 0 || actions.length > MAX_FREE_ACTIONS) return null;
+  const parsed: Action[] = [];
+  for (const raw of actions) {
+    const action = parseAction(raw);
+    if (!action) return null;
+    parsed.push(action);
+  }
+  return { playerId, name: clean, seed, actions: parsed };
+}
+
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 
 const clientIp = (request: Request) =>
@@ -81,7 +122,13 @@ async function redeemTransfer(env: Env, request: Request): Promise<Response> {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const result = await redeemCode(env.DB, body?.code, clientIp(request));
   if (!result.ok) return json({ error: result.error }, result.status);
-  return json({ playerId: result.playerId, name: result.name, today: result.today, history: result.history });
+  return json({
+    playerId: result.playerId,
+    name: result.name,
+    today: result.today,
+    history: result.history,
+    ...(result.freeBest !== undefined ? { freeBest: result.freeBest } : {}),
+  });
 }
 
 async function playerStats(env: Env, request: Request): Promise<Response> {
@@ -108,6 +155,20 @@ async function hall(env: Env, request: Request) {
   const me = new URL(request.url).searchParams.get('me') ?? '';
   const { results } = await env.DB.prepare(HALL).bind(me).all<Omit<HallEntry, 'you'> & Listed>();
   return json(splitTop(results) satisfies HallResponse);
+}
+
+async function freeLeaderboard(env: Env, request: Request) {
+  const me = new URL(request.url).searchParams.get('me') ?? '';
+  const [rows, standing] = await env.DB.batch([
+    env.DB.prepare(FREE_TOP).bind(me),
+    env.DB.prepare(FREE_VIEWER_STANDING).bind(me),
+  ]);
+  const { top, you } = splitTop((rows!.results ?? []) as (Omit<FreeLeaderboardEntry, 'you'> & Listed)[]);
+  return json({
+    top,
+    you,
+    standing: (standing!.results?.[0] as Standing | undefined) ?? null,
+  } satisfies FreeLeaderboardResponse);
 }
 
 type Claim = 'ok' | 'taken' | 'blocked';
@@ -222,17 +283,65 @@ async function submitScore(env: Env, request: Request) {
   return json(standing);
 }
 
+async function submitFreeScore(env: Env, request: Request) {
+  const submission = parseFreeSubmission(await request.json().catch(() => null));
+  if (!submission) return json({ error: 'invalid submission' }, 400);
+
+  // Server replays every move through the endless combo-free engine; the client never sends a score.
+  const state = replay(freePuzzle(submission.seed), submission.actions, { keepTurns: false });
+  if (!state) return json({ error: 'illegal action' }, 422);
+  if (state.status === 'playing') return json({ error: 'game not finished' }, 422);
+
+  const claim = await ensurePlayer(env, submission.playerId, submission.name);
+  if (claim !== 'ok') return claimError(claim);
+
+  const runEaten = countEaten(state);
+  const existing = await env.DB.prepare('SELECT eaten FROM free_best WHERE player_id = ?')
+    .bind(submission.playerId)
+    .first<{ eaten: number }>();
+  const improved = existing === null || runEaten > existing.eaten;
+
+  await env.DB.prepare(UPSERT_FREE_BEST)
+    .bind(submission.playerId, runEaten, state.pieceIndex, submission.seed, cityOf(request), Date.now())
+    .run();
+
+  const standing = await env.DB.prepare(FREE_STANDING)
+    .bind(submission.playerId)
+    .first<{ eaten: number; pieces: number; rank: number; total: number }>();
+  return json({
+    eaten: runEaten,
+    bestEaten: standing?.eaten ?? runEaten,
+    rank: standing?.rank ?? 1,
+    total: standing?.total ?? 1,
+    improved,
+  } satisfies FreeSubmitResponse);
+}
+
 const FAKE_NAMES = ['Lucía', 'Mateo', 'Valeria', 'Diego', 'Camila', 'Renzo', 'Ximena', 'Piero', 'Daniela', 'Joaquín'];
 const FAKE_CITIES = ['Lima', 'Tingo María', 'Huánuco', 'Iquitos', 'Pucallpa', 'Tarapoto', null];
 
-// Dev panel: a made-up player with one attempt today, written straight to the table (no replay).
-async function addFakePlayer(env: Env, emptied: boolean) {
+// Dev panel: a made-up player with one attempt today (or a free-mode best), written straight to the table (no replay).
+async function addFakePlayer(env: Env, opts: { emptied: boolean; free: boolean }) {
   const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
   const suffix = crypto.getRandomValues(new Uint16Array(1))[0]! % 1000;
   const name = `${pick(FAKE_NAMES)} ${suffix}`;
   const playerId = `dev-${crypto.randomUUID()}`;
-  const eaten = emptied ? POT_SIZE : 10 + Math.floor(Math.random() * 190);
   const now = Date.now();
+  if (opts.free) {
+    const eaten = 40 + Math.floor(Math.random() * 520);
+    const pieces = Math.max(20, Math.round(eaten * 0.65));
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO players (player_id, name, name_key, last_seen) VALUES (?, ?, ?, ?)').bind(
+        playerId,
+        name,
+        nameKey(name),
+        now,
+      ),
+      env.DB.prepare(UPSERT_FREE_BEST).bind(playerId, eaten, pieces, 1 + (suffix % 999), pick(FAKE_CITIES), now),
+    ]);
+    return json({ name, eaten });
+  }
+  const eaten = opts.emptied ? POT_SIZE : 10 + Math.floor(Math.random() * 190);
   await env.DB.batch([
     env.DB.prepare('INSERT INTO players (player_id, name, name_key, last_seen) VALUES (?, ?, ?, ?)').bind(
       playerId,
@@ -240,7 +349,7 @@ async function addFakePlayer(env: Env, emptied: boolean) {
       nameKey(name),
       now,
     ),
-    env.DB.prepare(INSERT_ATTEMPT).bind(playerId, dayNumber(), 1, eaten, Math.floor(Math.random() * 7), emptied ? 'complete' : 'blocked', pick(FAKE_CITIES), now),
+    env.DB.prepare(INSERT_ATTEMPT).bind(playerId, dayNumber(), 1, eaten, Math.floor(Math.random() * 7), opts.emptied ? 'complete' : 'blocked', pick(FAKE_CITIES), now),
   ]);
   return json({ name, eaten });
 }
@@ -248,17 +357,22 @@ async function addFakePlayer(env: Env, emptied: boolean) {
 // Static files are served by Workers Assets; only /api/* reaches this handler (see run_worker_first).
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     const board = pathname.match(/^\/api\/leaderboard\/(-?\d+)$/);
     if (board && request.method === 'GET') return leaderboard(env, request, Number(board[1]));
     if (pathname === '/api/hall' && request.method === 'GET') return hall(env, request);
+    if (pathname === '/api/free/leaderboard' && request.method === 'GET') return freeLeaderboard(env, request);
+    if (pathname === '/api/free/scores' && request.method === 'POST') return submitFreeScore(env, request);
     if (pathname === '/api/scores' && request.method === 'POST') return submitScore(env, request);
     if (pathname === '/api/name' && request.method === 'POST') return saveName(env, request);
     if (pathname === '/api/transfer' && request.method === 'POST') return issueTransfer(env, request);
     if (pathname === '/api/transfer/redeem' && request.method === 'POST') return redeemTransfer(env, request);
     if (pathname === '/api/stats' && request.method === 'GET') return playerStats(env, request);
     if (env.DEV === '1' && pathname === '/api/dev/fake-player' && request.method === 'POST') {
-      return addFakePlayer(env, new URL(request.url).searchParams.get('emptied') === '1');
+      return addFakePlayer(env, {
+        emptied: searchParams.get('emptied') === '1',
+        free: searchParams.get('free') === '1',
+      });
     }
     return json({ error: 'not found' }, 404);
   },

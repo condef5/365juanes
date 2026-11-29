@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { submissionAttemptNumber } from './engine/windows';
-import { type DayResult, parseHistory, statsFrom, type TodaySnapshot, withSavedAttempt } from './storage';
+import { type DayResult, parseHistory, statsFrom, storage, type TodaySnapshot, withSavedAttempt } from './storage';
 
 const played = (eaten: number): DayResult => ({ eaten, bestCombo: 1, attempts: 1, submitted: 0, status: 'complete' });
 
@@ -52,4 +52,45 @@ test('a stale copy from yesterday is replaced, and a resend changes nothing', ()
   const today = withSavedAttempt(yesterday, 3, 1, 50);
   expect(today).toMatchObject({ day: 3, attempts: 1, lastAttempt: 1, usedAt: [50], usedNumbers: [1] });
   expect(withSavedAttempt(today, 3, 1, 99)).toBe(today);
+});
+
+test('free mode keys stay off the daily history and can be read back', () => {
+  const store = new Map<string, string>();
+  const previous = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (key: string) => (store.has(key) ? store.get(key)! : null),
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => store.clear(),
+    key: (index: number) => [...store.keys()][index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  try {
+    storage.setMode('free');
+    const run = { seed: 99, actions: [{ type: 'place' as const, cell: 0, orientation: 'horizontal' as const }] };
+    storage.setFreeRun(run);
+    storage.setFreePending(run);
+    storage.setFreeBest({ eaten: 12, pieces: 8, rank: 3, total: 10 });
+    expect(storage.mode()).toBe('free');
+    expect(storage.freeRun()).toEqual(run);
+    expect(storage.freePending()).toEqual(run);
+    expect(storage.freeBest()).toEqual({ eaten: 12, pieces: 8, rank: 3, total: 10 });
+    storage.setMode('daily');
+    storage.setFreeRun(null);
+    storage.setFreePending(null);
+    storage.setFreeBest(null);
+    expect(storage.mode()).toBe('daily');
+    expect(storage.freeRun()).toBeNull();
+    expect(storage.freePending()).toBeNull();
+    expect(storage.freeBest()).toBeNull();
+  } finally {
+    if (previous) globalThis.localStorage = previous;
+    else delete (globalThis as { localStorage?: Storage }).localStorage;
+  }
 });

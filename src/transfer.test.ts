@@ -267,3 +267,33 @@ test('a released name cannot issue a transfer code', async () => {
   expect(issued).toMatchObject({ ok: false, status: 404 });
   db.close();
 });
+
+function openWithFree() {
+  const db = new Database(':memory:');
+  db.exec(
+    schema +
+      '\n' +
+      readFileSync(join(dirname(import.meta.path), '../migrations/0004_free_mode.sql'), 'utf8'),
+  );
+  return db;
+}
+
+test('loadStats and redeem include the free-mode best when the table exists', async () => {
+  const db = openWithFree();
+  addPlayer(db, 'p1', 'Camila');
+  addAttempt(db, 'p1', 2, 1, 200, 3);
+  db.run(
+    'INSERT INTO free_best (player_id, eaten, pieces, seed, city, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ['p1', 410, 180, 42, 'Lima', 50],
+  );
+  const stats = await loadStats(d1(db), 'p1', 2);
+  expect(stats?.freeBest).toBe(410);
+  const issued = await issueCode(d1(db), 'p1', 1_000);
+  expect(issued.ok).toBe(true);
+  if (!issued.ok) return;
+  const redeemed = await redeemCode(d1(db), issued.code, '1.1.1.1', 1_100, 2);
+  expect(redeemed.ok).toBe(true);
+  if (!redeemed.ok) return;
+  expect(redeemed.freeBest).toBe(410);
+  db.close();
+});

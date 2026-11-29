@@ -14,8 +14,8 @@ import { msUntilNextDay } from '../engine/day';
 import { eaten, POT_SIZE } from '../engine/game';
 import { clicky } from '../sound';
 import type { DayResult, History } from '../storage';
-import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
-import { attemptsLeftText, formatCountdown, nextAttemptsWaiting, retryAttemptsCopy } from './format';
+import { CloseIcon, InfinityIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
+import { attemptsLeftText, formatCountdown, nextAttemptsWaiting, PLAY_FREE_WHILE_WAITING, retryAttemptsCopy } from './format';
 import { previewAttemptsLeft } from './preview';
 import { AttemptsCountdown } from './Hud';
 import { StatsGrid } from './Leaderboard';
@@ -40,6 +40,7 @@ export function Results(props: {
   onRetry: () => void;
   onShare: () => void;
   onShowRanking: () => void;
+  onPlayFree?: () => void;
 }) {
   const [countdown, setCountdown] = createSignal(
     /* window-over mid-day uses the next window; the day-over footer uses the next day. */
@@ -174,6 +175,11 @@ export function Results(props: {
                   <Show when={attemptsOver() && !props.summary.dayOver}>
                     <AttemptsCountdown kind={props.summary.countdownKind} reloadWhen capitalize class="py-1" />
                   </Show>
+                  <Show when={attemptsOver() && props.onPlayFree}>
+                    <Button class="push w-full py-2.5 text-sm" data-tone="accent" ref={clicky()} onClick={() => props.onPlayFree?.()}>
+                      <InfinityIcon size={16} /> {PLAY_FREE_WHILE_WAITING}
+                    </Button>
+                  </Show>
                   <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>
                     <ShareIcon size={16} /> Compartir
                   </Button>
@@ -250,9 +256,16 @@ export function Results(props: {
               </Show>
             </section>
 
-            <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onShare()}>
-              <ShareIcon size={18} /> Compartir resultado
-            </Button>
+            <div class="flex flex-col gap-2">
+              <Button class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => props.onShare()}>
+                <ShareIcon size={18} /> Compartir resultado
+              </Button>
+              <Show when={props.onPlayFree}>
+                <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onPlayFree?.()}>
+                  <InfinityIcon size={16} /> Jugar modo libre
+                </Button>
+              </Show>
+            </div>
 
             <footer class="border-t border-line pt-4 text-center text-xs text-muted">
               Próximo reto en{' '}

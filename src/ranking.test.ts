@@ -3,9 +3,23 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { RELEASED_NAME } from '../src/names';
-import { HALL, RELEASE_PLAYER, TOP, TOP_SIZE, splitTop, type Listed } from '../worker/ranking';
+import {
+  FREE_STANDING,
+  FREE_TOP,
+  FREE_VIEWER_STANDING,
+  HALL,
+  RELEASE_PLAYER,
+  TOP,
+  TOP_SIZE,
+  UPSERT_FREE_BEST,
+  splitTop,
+  type Listed,
+} from '../worker/ranking';
 
-const schema = readFileSync(join(dirname(import.meta.path), '../migrations/0001_init.sql'), 'utf8');
+const schema =
+  readFileSync(join(dirname(import.meta.path), '../migrations/0001_init.sql'), 'utf8') +
+  '\n' +
+  readFileSync(join(dirname(import.meta.path), '../migrations/0004_free_mode.sql'), 'utf8');
 
 function open() {
   const db = new Database(':memory:');
@@ -127,4 +141,41 @@ test('splitTop puts everyone in top when the board is smaller than 50', () => {
 
 test('TOP_SIZE stays at 50', () => {
   expect(TOP_SIZE).toBe(50);
+});
+
+test('free ranking keeps only each player best, ties share rank, and drops released players', () => {
+  const db = open();
+  addPlayer(db, 'p1', 'Ana');
+  addPlayer(db, 'p2', 'Luis');
+  addPlayer(db, 'p3', 'Sofia');
+  addPlayer(db, 'old', 'Retirado');
+
+  // Ana scores 400, then submits a worse 120 (must NOT overwrite), then 450 (MUST overwrite).
+  db.run(UPSERT_FREE_BEST, ['p1', 400, 210, 11, 'Lima', 100]);
+  db.run(UPSERT_FREE_BEST, ['p1', 120, 70, 12, 'Cusco', 200]);
+  db.run(UPSERT_FREE_BEST, ['p1', 450, 230, 13, 'Lima', 300]);
+
+  // Luis and Sofia tie at 300; Luis reached it first.
+  db.run(UPSERT_FREE_BEST, ['p2', 300, 160, 21, 'Iquitos', 150]);
+  db.run(UPSERT_FREE_BEST, ['p3', 300, 155, 22, 'Tarapoto', 250]);
+
+  // Released player should disappear from the free leaderboard.
+  db.run(UPSERT_FREE_BEST, ['old', 999, 500, 31, 'Lima', 50]);
+  db.run(RELEASE_PLAYER, [RELEASED_NAME, 'old']);
+
+  const rows = db.query(FREE_TOP).all('p3') as (Listed & { name: string; eaten: number; pieces: number })[];
+  const { top, you } = splitTop(rows);
+  expect(you).toBeNull();
+  expect(top.map((r) => [r.name, r.eaten, r.rank, r.you])).toEqual([
+    ['Ana', 450, 1, false],
+    ['Luis', 300, 2, false],
+    ['Sofia', 300, 2, true],
+  ]);
+
+  const standing = db.query(FREE_VIEWER_STANDING).get('p1') as { rank: number; total: number; below: number };
+  expect(standing).toEqual({ rank: 1, total: 3, below: 2 });
+
+  const submitStanding = db.query(FREE_STANDING).get('p1') as { eaten: number; pieces: number; rank: number; total: number };
+  expect(submitStanding).toEqual({ eaten: 450, pieces: 230, rank: 1, total: 3 });
+  db.close();
 });

@@ -20,3 +20,16 @@ export function shareText(day: number, best: GameState, attemptsUsed: number, ur
     url,
   ].join('\n');
 }
+
+export function shareFreeText(state: GameState, bestEaten: number, url: string): string {
+  const ate = eaten(state);
+  const chilis = state.turns.filter((t) => t.kind === 'chili').length;
+  const record = bestEaten > ate ? ` · récord ${bestEaten}` : '';
+  return [
+    '365 juanes · Modo libre',
+    `🫔 ${ate} juanes comidos${record}`,
+    `${state.pieceIndex} platos${chilis > 0 ? ` · 🌶️ x${chilis}` : ''} · sin combos`,
+    '',
+    url,
+  ].join('\n');
+}
