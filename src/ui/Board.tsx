@@ -83,8 +83,12 @@ export function Board(props: { game: PlayableGame }) {
 
   // A finger previews while it is down and places on release, so one tap is enough;
   // releasing capture lets the preview follow the finger across cells.
+  function idle() {
+    return game().finished() || game().state().status !== 'playing';
+  }
+
   function press(event: PointerEvent, cell: number) {
-    if (game().busy()) return;
+    if (game().busy() || idle()) return;
     click('place', 'press');
     setHovered(cell);
     if (event.pointerType !== 'touch') return;
@@ -152,6 +156,8 @@ export function Board(props: { game: PlayableGame }) {
           : 'false'
       }
       data-chili={game().chiliArmed() ? '' : undefined}
+      // Only a live board captures touch; otherwise vertical swipes scroll the page.
+      data-idle={game().state().status !== 'playing' || game().finished() ? '' : undefined}
       onPointerMove={movePointer}
       onPointerUp={release}
       onPointerLeave={endTouch}
@@ -186,7 +192,7 @@ export function Board(props: { game: PlayableGame }) {
               data-invalid={game().rejected().includes(index) ? '' : undefined}
               data-clearing={game().clearing()?.cleared.includes(index) ? '' : undefined}
               aria-label={cellLabel(index, figure())}
-              disabled={game().state().status !== 'playing'}
+              disabled={idle()}
               onPointerDown={(event) => press(event, index)}
               onFocus={(event) => event.currentTarget.matches(':focus-visible') && hover(index)}
               onKeyDown={(event) => {

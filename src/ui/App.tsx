@@ -482,8 +482,8 @@ export function App() {
   return (
     <>
     <main class="app-shell mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5">
-      <header class="flex w-full items-center justify-between">
-        <div class="flex gap-2">
+      <header class="flex h-10 w-full items-center justify-between gap-1.5">
+        <div class="flex shrink-0 gap-2">
           <button
             type="button"
             class="push"
@@ -508,11 +508,13 @@ export function App() {
             <PlayerIcon />
           </button>
         </div>
-        <h1 class="font-mono text-xl font-semibold tracking-tight">
-          365 juanes{' '}
-          <span class="text-accent">{mode() === 'free' ? 'libre' : `#${day}`}</span>
+        <h1 class="app-title">
+          <span>365 juanes</span>
+          <span class="app-title-badge">
+            {mode() === 'free' ? 'libre' : `#${day}`}
+          </span>
         </h1>
-        <div class="flex gap-2">
+        <div class="flex shrink-0 gap-2">
           <button
             type="button"
             class="push"
