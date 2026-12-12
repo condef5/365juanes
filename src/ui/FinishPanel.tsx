@@ -213,19 +213,39 @@ export function WaitCard(props: {
   );
 }
 
-/** Primary action, then Compartir and Resultados side by side. */
+/**
+ * Primary action, then Compartir and Resultados side by side.
+ * `emphasizeShare` outlines Compartir in the accent (this attempt is today's best);
+ * `sharePrimary` drops the Compartir button because the primary action already is sharing,
+ * and `secondary` (e.g. modo libre) takes its place next to Resultados.
+ */
 export function FinishActions(props: {
   primary: JSX.Element;
   onShare: () => void;
   onResults: () => void;
+  emphasizeShare?: boolean;
+  sharePrimary?: boolean;
+  secondary?: JSX.Element;
 }) {
   return (
     <div class="flex w-full flex-col gap-2">
       {props.primary}
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" class="push py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>
-          <ShareIcon size={16} class="text-accent" /> Compartir
-        </button>
+        <Show
+          when={!props.sharePrimary}
+          fallback={props.secondary ?? <span />}
+        >
+          <button
+            type="button"
+            class="push py-2.5 text-sm"
+            data-share
+            data-emphasis={props.emphasizeShare ? '' : undefined}
+            ref={clicky()}
+            onClick={() => props.onShare()}
+          >
+            <ShareIcon size={16} class="text-accent" /> Compartir
+          </button>
+        </Show>
         <button type="button" class="push py-2.5 text-sm" ref={clicky()} onClick={() => props.onResults()}>
           Resultados
         </button>

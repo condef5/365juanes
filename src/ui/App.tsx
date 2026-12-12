@@ -24,6 +24,7 @@ import {
   InfinityIcon,
   PlayerIcon,
   RotateIcon,
+  ShareIcon,
   SoundOffIcon,
   SoundOnIcon,
   TrophyIcon,
@@ -99,6 +100,22 @@ export function App() {
   const dailyEaten = () => (previewWin() ? POT_SIZE : game.eaten());
   const bestToday = () =>
     Math.max(game.eaten(), history()[day]?.eaten ?? 0, game.summary().best ? eaten(game.summary().best!) : 0);
+  // Comparisons for the finished card, from data already on the phone: the attempt before this
+  // one today (replayed from the saved play), the best earlier day and yesterday's best (history).
+  const previousAttemptEaten = () => {
+    const before = game.summary().finished.slice(0, -1).at(-1);
+    return before ? eaten(before) : null;
+  };
+  const recordBeforeToday = () => {
+    const earlier = Object.entries(history()).filter(([d]) => Number(d) !== day);
+    return earlier.length > 0 ? Math.max(...earlier.map(([, result]) => result.eaten)) : null;
+  };
+  const dailyComparisons = () => ({
+    previousAttempt: previousAttemptEaten(),
+    recordBefore: recordBeforeToday(),
+    yesterday: history()[day - 1]?.eaten ?? null,
+  });
+  const dailyBestIsThis = () => bestToday() <= dailyEaten() && dailyEaten() > 0;
   const dailyComplete = () =>
     previewWin() ||
     game.state().status === 'complete' || (game.summary().reservedOver && history()[day]?.status === 'complete');
@@ -535,6 +552,7 @@ export function App() {
             type="button"
             class="push"
             data-shape="round"
+            data-quiet
             aria-label="Cómo jugar"
             ref={clicky()}
             onClick={() => {
@@ -576,6 +594,7 @@ export function App() {
             type="button"
             class="push"
             data-shape="round"
+            data-quiet
             aria-label={muted() ? 'Activar sonido' : 'Silenciar'}
             onClick={() => {
               setMuted(!muted());
@@ -583,7 +602,7 @@ export function App() {
             }}
           >
             <Show when={muted()} fallback={<SoundOnIcon />}>
-              <SoundOffIcon class="text-muted" />
+              <SoundOffIcon />
             </Show>
           </button>
         </div>
@@ -606,7 +625,6 @@ export function App() {
           onClick={() => switchMode('daily')}
         >
           <span>Diario</span>
-          <span class="font-mono opacity-80">#{day}</span>
         </button>
         <button
           type="button"
@@ -650,7 +668,7 @@ export function App() {
                   fallback={
                     <>
                       <ResultStrip
-                        {...dailyFinishLines(dailyEaten(), bestToday(), dailyComplete())}
+                        {...dailyFinishLines(dailyEaten(), bestToday(), dailyComplete(), dailyComparisons())}
                         eaten={dailyEaten()}
                         goal={POT_SIZE}
                         bestIsThis={bestToday() <= dailyEaten()}
@@ -669,13 +687,31 @@ export function App() {
                       <FinishActions
                         onShare={share}
                         onResults={() => setResultsOpen(true)}
+                        emphasizeShare={dailyBestIsThis()}
+                        sharePrimary={!dailyCanRetry() && !dailyComplete()}
+                        secondary={
+                          <Show when={!dailyCanRetry()}>
+                            <button type="button" class="push py-2.5 text-sm" ref={clicky()} onClick={() => switchMode('free')}>
+                              <InfinityIcon size={16} class="text-accent" /> Modo libre
+                            </button>
+                          </Show>
+                        }
                         primary={
                           <Show
                             when={dailyCanRetry()}
                             fallback={
-                              <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => switchMode('free')}>
-                                <InfinityIcon size={18} /> {PLAY_FREE_WHILE_WAITING}
-                              </button>
+                              <Show
+                                when={!dailyComplete()}
+                                fallback={
+                                  <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => switchMode('free')}>
+                                    <InfinityIcon size={18} /> {PLAY_FREE_WHILE_WAITING}
+                                  </button>
+                                }
+                              >
+                                <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={share}>
+                                  <ShareIcon size={18} /> Compartir mi resultado
+                                </button>
+                              </Show>
                             }
                           >
                             <button type="button" class="push w-full py-3" data-tone="accent" data-retry ref={clicky()} onClick={retry}>

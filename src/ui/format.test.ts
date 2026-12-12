@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import {
+  attemptsLeftCopy,
   attemptsLeftText,
+  finishNote,
   counted,
   formatWindowCountdown,
   HINT_NEXT_WINDOW_WHEN_ONE,
@@ -78,11 +80,11 @@ test('compactWaitCopy drops seconds so it fits the INTENTOS card', () => {
 test('dailyFinishLines names the missing juanes and today\'s best', () => {
   expect(dailyFinishLines(235, 235, false)).toEqual({
     title: 'Se llenó la mesa',
-    note: 'Te faltaron 130.',
+    note: 'Tu récord: 235',
     best: 'Tu mejor de hoy',
   });
-  expect(dailyFinishLines(364, 364, false).note).toBe('Te faltó 1 juane.');
-  expect(dailyFinishLines(200, 280, false)).toMatchObject({ note: 'Te faltaron 165.', best: 'Tu mejor hoy: 280' });
+  expect(dailyFinishLines(364, 364, false).note).toBe('Tu récord: 364');
+  expect(dailyFinishLines(200, 280, false)).toMatchObject({ note: 'Tu récord: 280', best: 'Tu mejor hoy: 280' });
   expect(dailyFinishLines(365, 365, true)).toEqual({
     title: 'Todos los juanes',
     note: null,
@@ -91,9 +93,27 @@ test('dailyFinishLines names the missing juanes and today\'s best', () => {
   expect(PLAY_FREE_WHILE_WAITING).toBe('Jugar libre mientras esperas');
 });
 
+test('finishNote compares with the previous attempt, yesterday and the record, never the missing juanes', () => {
+  expect(finishNote(300, 300, { recordBefore: 250 })).toBe('¡Nuevo récord! Antes 250.');
+  expect(finishNote(14, 14, { previousAttempt: 6 })).toBe('+8 vs. tu intento anterior (6).');
+  expect(finishNote(20, 20, { previousAttempt: 25, yesterday: 12 })).toBe('+8 vs. ayer (12).');
+  expect(finishNote(6, 14, { previousAttempt: 14, recordBefore: 40 })).toBe('Tu récord: 40');
+  expect(finishNote(6, 14, { yesterday: 30 })).toBe('Ayer: 30');
+  expect(finishNote(14, 14)).toBe('Tu récord: 14');
+  expect(finishNote(0, 0)).toBe('Tu récord: 0');
+});
+
+test('attemptsLeftCopy uses the same quedan/queda wording everywhere', () => {
+  expect(attemptsLeftCopy(3)).toBe('quedan 3');
+  expect(attemptsLeftCopy(1)).toBe('queda 1');
+  expect(attemptsLeftCopy(0)).toBe('sin intentos');
+  expect(intentosSubline(2, undefined, { finished: true })).toBe('quedan 2');
+  expect(intentosSubline(2)).toBe('en la olla');
+});
+
 test('retryAttemptsCopy names how many tries are left, including the next board', () => {
-  expect(retryAttemptsCopy(3)).toBe('Intentar de nuevo (te quedan 3)');
-  expect(retryAttemptsCopy(1)).toBe('Intentar de nuevo (te queda 1)');
+  expect(retryAttemptsCopy(3)).toBe('Intentar de nuevo (quedan 3)');
+  expect(retryAttemptsCopy(1)).toBe('Intentar de nuevo (queda 1)');
   expect(retryAttemptsCopy(0)).toBe('Intentar de nuevo');
 });
 

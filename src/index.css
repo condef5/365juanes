@@ -1361,3 +1361,56 @@ body {
     padding-block: 0.6rem;
   }
 }
+
+/* ── End-of-game redesign ── */
+
+/* Ayuda and sonido step back so the title leads; muted on the button face stays above 4.5:1. */
+.push[data-shape='round'][data-quiet] {
+  --face: #24314c;
+  --edge: #141c2e;
+  color: var(--color-muted);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-line) 70%, transparent),
+    0 3px 0 var(--edge);
+}
+
+/* Today's best: Compartir gets an accent outline and accent text, still secondary to the retry. */
+.push[data-share][data-emphasis] {
+  color: var(--color-accent);
+  box-shadow:
+    inset 0 0 0 2px var(--color-accent),
+    0 4px 0 #2f5a2a,
+    0 7px 14px -4px rgb(0 0 0 / 0.55);
+}
+
+/*
+ * Finished attempt: the result leads. The tilted mesa shrinks to a band at the top of the play
+ * area instead of filling the upper half; "Ver mi mesa" still brings the full mesa back.
+ */
+.stage[data-finished]:not([data-peek]) > .board {
+  transform: translateY(-52%) rotateX(42deg) scale(0.6);
+  filter: brightness(0.45) saturate(0.7) blur(0.6px);
+}
+
+.stage[data-finished] > .finish-overlay {
+  align-self: start;
+  margin-top: calc(2.6 * var(--cell-size));
+}
+
+.stage[data-peek] > .board {
+  transform: none;
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-finished]:not([data-peek]) > .board {
+    transform: scale(0.6);
+    transform-origin: 50% 0%;
+  }
+}
+
+@container board-area (max-height: 460px) {
+  .stage[data-finished] > .finish-overlay {
+    margin-top: calc(1.2 * var(--cell-size));
+  }
+}

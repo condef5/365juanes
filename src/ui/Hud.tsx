@@ -85,7 +85,7 @@ export function AttemptsCountdown(props: {
   );
 }
 
-function AttemptsMeter(props: { left: number; countdownKind?: CountdownKind }) {
+function AttemptsMeter(props: { left: number; countdownKind?: CountdownKind; attempt?: number; finished?: boolean }) {
   const [bump, setBump] = createSignal(false);
   const [now, setNow] = createSignal(Date.now());
   onSettled(() => {
@@ -102,19 +102,20 @@ function AttemptsMeter(props: { left: number; countdownKind?: CountdownKind }) {
       requestAnimationFrame(() => setBump(true));
     },
   );
+  const showAttempt = () => props.finished === true && (props.attempt ?? 0) > 0;
   const announced = () =>
     props.left <= 0
       ? 'Sin intentos'
       : `Te ${pluralize(props.left, 'queda', 'quedan')} ${counted(props.left, 'intento')}`;
   return (
-    <Stat label={intentosLabel(props.left)} class="attempts-stat">
-      <span class="attempts-meter" aria-label={announced()}>
+    <Stat label={showAttempt() ? 'Intento' : intentosLabel(props.left)} class="attempts-stat">
+      <span class="attempts-meter" aria-label={showAttempt() ? `Intento ${props.attempt} de hoy. ${announced()}` : announced()}>
         <span class="flex items-center gap-2">
           <span
             class="attempts-count font-mono text-lg font-semibold leading-none tabular-nums"
             data-bump={bump() ? '' : undefined}
           >
-            {props.left}
+            {showAttempt() ? props.attempt : props.left}
           </span>
           <span class="attempts-pips" aria-hidden="true">
             <For each={Array.from({ length: MAX_HELD_ATTEMPTS }, (_, i) => i)}>
@@ -128,6 +129,7 @@ function AttemptsMeter(props: { left: number; countdownKind?: CountdownKind }) {
             props.left <= 0
               ? { ms: msUntilNextWindow(now()), kind: props.countdownKind ?? 'next' }
               : undefined,
+            { finished: props.finished },
           )}
         </span>
       </span>
@@ -140,27 +142,49 @@ export function Hud(props: { game: DailyGame; hintNextWindow?: boolean }) {
   const left = () => previewAttemptsLeft() ?? game.summary().attemptsLeft;
   const comboStep = () => game.state().combo % REWARD_EVERY_COMBO;
   const playing = () => game.state().status === 'playing' && !game.finished();
+  const finished = () => game.finished();
   return (
-    <div class="flex w-full flex-col gap-1.5" data-hud>
-      <div class="grid w-full grid-cols-[auto_1fr_1.4fr] gap-2">
-      <AttemptsMeter left={left()} countdownKind={game.summary().countdownKind} />
-      <Stat label="Combo" hot={game.state().combo >= 3}>
-        <span
-          class="flex h-[18px] items-center gap-1"
-          aria-label={`Combo ${game.state().combo}. Al llegar a ${REWARD_EVERY_COMBO} ganas una ayuda.`}
+    <div class="flex w-full flex-col gap-1.5" data-hud data-finished={finished() ? '' : undefined}>
+      <div class={['grid w-full gap-2', finished() ? 'grid-cols-2' : 'grid-cols-[auto_1fr_1.4fr]']}>
+      <AttemptsMeter
+        left={left()}
+        countdownKind={game.summary().countdownKind}
+        attempt={game.summary().attempt}
+        finished={finished()}
+      />
+      <Stat label={finished() ? 'Mejor combo' : 'Combo'} hot={!finished() && game.state().combo >= 3}>
+        <Show
+          when={finished()}
+          fallback={
+            <span
+              class="flex h-[18px] items-center gap-1"
+              aria-label={`Combo ${game.state().combo}. Al llegar a ${REWARD_EVERY_COMBO} ganas una ayuda.`}
+            >
+              <For each={Array.from({ length: REWARD_EVERY_COMBO }, (_, i) => i)}>
+                {(i) => (
+                  <span
+                    class={[
+                      'h-2.5 w-2.5 rounded-full border',
+                      i < comboStep() ? 'border-accent bg-accent' : 'border-line bg-transparent',
+                    ]}
+                  />
+                )}
+              </For>
+            </span>
+          }
         >
-          <For each={Array.from({ length: REWARD_EVERY_COMBO }, (_, i) => i)}>
-            {(i) => (
-              <span
-                class={[
-                  'h-2.5 w-2.5 rounded-full border',
-                  i < comboStep() ? 'border-accent bg-accent' : 'border-line bg-transparent',
-                ]}
-              />
-            )}
-          </For>
-        </span>
+          {/* The attempt is over: the running combo is always 0, so show the best streak it reached. */}
+          <span
+            class="flex h-[18px] items-baseline gap-1 font-mono text-lg font-semibold leading-none tabular-nums"
+            aria-label={`Mejor combo del intento: ${game.state().bestCombo}`}
+          >
+            <span class="text-sm text-muted">×</span>
+            {game.state().bestCombo}
+          </span>
+        </Show>
       </Stat>
+      {/* Once the attempt ends the result card owns the score, so COMIDOS leaves the HUD. */}
+      <Show when={!finished()}>
       <Stat label="Comidos">
         <span class="flex items-center gap-2">
           <PotIcon size={16} class="shrink-0 text-muted" />
@@ -183,6 +207,7 @@ export function Hud(props: { game: DailyGame; hintNextWindow?: boolean }) {
           />
         </span>
       </Stat>
+      </Show>
       </div>
       <Show when={showNextWindowHint(left(), props.hintNextWindow ?? previewHintNextWindow())}>
         <p class="attempts-next-hint">{nextAttemptsAtCopy()}</p>

@@ -91,36 +91,80 @@ export function compactWaitCopy(ms: number): string {
   return 'menos de 1m';
 }
 
-/** Subline under the remaining count. */
-export function intentosSubline(left: number, wait?: { ms: number; kind: CountdownKind }): string {
+/**
+ * Subline under the INTENTOS card. Once the attempt ends it says "quedan 2", the same words as
+ * the retry button, instead of "en la olla".
+ */
+export function intentosSubline(
+  left: number,
+  wait?: { ms: number; kind: CountdownKind },
+  opts?: { finished?: boolean },
+): string {
   if (left > 0) {
+    if (opts?.finished) return attemptsLeftCopy(left);
     if (left === 1) return 'el último en la olla';
     if (left >= MAX_HELD_ATTEMPTS) return 'olla llena';
     return 'en la olla';
   }
   if (wait?.kind === 'full') return 'la olla está llena';
   if (wait?.kind === 'tomorrow') return 'vuelve mañana';
-  if (wait) return `vuelve en ${compactWaitCopy(wait.ms)}`;
+  if (wait) return 'vuelve en ' + compactWaitCopy(wait.ms);
   return 'la olla descansa';
 }
 
 export const PLAY_FREE_WHILE_WAITING = 'Jugar libre mientras esperas';
 
+/** Comparisons the finished card can make, all from data already stored on the phone. */
+export type FinishComparisons = {
+  /** Juanes eaten in the attempt just before this one today; null on the day's first attempt. */
+  previousAttempt?: number | null;
+  /** Best day before today; null before any earlier finished day. */
+  recordBefore?: number | null;
+  /** Best of yesterday's challenge; null if yesterday was not played. */
+  yesterday?: number | null;
+};
+
+/** "quedan 2" / "queda 1" / "sin intentos": the same wording in the INTENTOS card and on the retry button. */
+export function attemptsLeftCopy(left: number): string {
+  if (left <= 0) return 'sin intentos';
+  return pluralize(left, 'queda', 'quedan') + ' ' + left;
+}
+
+/**
+ * Positive or neutral line under the score: new record, gain over the previous attempt today,
+ * gain over yesterday, otherwise the record. Never counts what was missing.
+ */
+export function finishNote(eatenNow: number, bestToday: number, c: FinishComparisons = {}): string {
+  const prev = c.previousAttempt ?? null;
+  const record = c.recordBefore ?? null;
+  const yesterday = c.yesterday ?? null;
+  if (record !== null && eatenNow > record) return '¡Nuevo récord! Antes ' + record + '.';
+  if (prev !== null && eatenNow > prev) return '+' + (eatenNow - prev) + ' vs. tu intento anterior (' + prev + ').';
+  if (yesterday !== null && eatenNow > yesterday) return '+' + (eatenNow - yesterday) + ' vs. ayer (' + yesterday + ').';
+  if (record !== null) return 'Tu récord: ' + Math.max(record, bestToday);
+  if (yesterday !== null) return 'Ayer: ' + yesterday;
+  return 'Tu récord: ' + Math.max(bestToday, eatenNow);
+}
+
 /** Result strip under the mesa when a daily attempt ends. */
-export function dailyFinishLines(eatenNow: number, bestToday: number, complete: boolean, pot = POT_SIZE) {
+export function dailyFinishLines(
+  eatenNow: number,
+  bestToday: number,
+  complete: boolean,
+  comparisons: FinishComparisons = {},
+) {
   if (complete) return { title: 'Todos los juanes', note: null as string | null, best: 'Salón de la fama' as string | null };
-  const missing = Math.max(0, pot - eatenNow);
   return {
     title: 'Se llenó la mesa',
-    note: missing === 1 ? 'Te faltó 1 juane.' : `Te faltaron ${missing}.`,
-    best: bestToday > eatenNow ? `Tu mejor hoy: ${bestToday}` : eatenNow > 0 ? 'Tu mejor de hoy' : null,
+    note: finishNote(eatenNow, bestToday, comparisons) as string | null,
+    best: bestToday > eatenNow ? 'Tu mejor hoy: ' + bestToday : eatenNow > 0 ? 'Tu mejor de hoy' : null,
   };
 }
 
-/** "Intentar de nuevo (te quedan 2)" — `left` already includes the next board. */
+/** "Intentar de nuevo (quedan 2)" — left already includes the next board. */
 export function retryAttemptsCopy(left: number): string {
   if (left <= 0) return 'Intentar de nuevo';
-  return `Intentar de nuevo (te ${pluralize(left, 'queda', 'quedan')} ${left})`;
+  return 'Intentar de nuevo (' + attemptsLeftCopy(left) + ')';
 }
 
 /** "Te queda 1 intento con los mismos platos." */
