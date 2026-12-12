@@ -89,7 +89,7 @@ test('releasing a name anonymizes it and drops the player from the hall', () => 
   db.close();
 });
 
-test('daily top includes every player tied at the rank of position 50', () => {
+test('daily top numbers places 1 to 50 even with ties, earliest first, and the viewer below', () => {
   const db = open();
   // 48 unique better scores, then a 6-way tie that straddles position 50, then a worse player.
   for (let i = 1; i <= 48; i++) {
@@ -105,27 +105,29 @@ test('daily top includes every player tied at the rank of position 50', () => {
 
   const rows = db.query(TOP).all(1, 'z') as (Listed & { name: string; rank: number })[];
   const { top, you } = splitTop(rows);
-  expect(top.length).toBe(54); // 48 unique + 6 tied at the cutoff
-  expect(top.filter((e) => e.name.startsWith('Tie ')).length).toBe(6);
-  expect(top.every((e) => e.name !== 'Last')).toBe(true);
+  expect(top.map((e) => e.rank)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+  expect(top.slice(48).map((e) => e.name)).toEqual(['Tie 1', 'Tie 2']);
   expect(you?.name).toBe('Last');
-  expect(new Set(top.filter((e) => e.name.startsWith('Tie ')).map((e) => e.rank)).size).toBe(1);
+  expect(you?.rank).toBe(55);
   db.close();
 });
 
-test('splitTop keeps a cutoff tie in top when there are fewer than 50 rows above it', () => {
-  const rows: Listed[] = [
-    { you: 0, position: 48, rank: 48 },
-    { you: 0, position: 49, rank: 49 },
-    { you: 0, position: 50, rank: 50 },
-    { you: 0, position: 51, rank: 50 },
-    { you: 0, position: 52, rank: 50 },
-    { you: 1, position: 80, rank: 80 },
-  ];
-  const { top, you } = splitTop(rows);
-  expect(top.map((e) => e.rank)).toEqual([48, 49, 50, 50, 50]);
-  expect(you?.rank).toBe(80);
-  expect(you?.you).toBe(true);
+test('daily ties on juanes go to the higher combo, then to whoever got there first', () => {
+  const db = open();
+  addPlayer(db, 'late', 'Tarde');
+  addAttempt(db, 'late', 1, 365, 6, 'complete', 'Lima', 30);
+  addPlayer(db, 'early', 'Temprano');
+  addAttempt(db, 'early', 1, 365, 6, 'complete', 'Lima', 10);
+  addPlayer(db, 'combo', 'Combo');
+  addAttempt(db, 'combo', 1, 365, 7, 'complete', 'Lima', 50);
+
+  const rows = db.query(TOP).all(1, '') as (Listed & { name: string; rank: number })[];
+  expect(splitTop(rows).top.map((e) => [e.rank, e.name])).toEqual([
+    [1, 'Combo'],
+    [2, 'Temprano'],
+    [3, 'Tarde'],
+  ]);
+  db.close();
 });
 
 test('splitTop puts everyone in top when the board is smaller than 50', () => {
@@ -143,7 +145,7 @@ test('TOP_SIZE stays at 50', () => {
   expect(TOP_SIZE).toBe(50);
 });
 
-test('free ranking keeps only each player best, ties share rank, and drops released players', () => {
+test('free ranking keeps only each player best, breaks ties by who got there first, and drops released players', () => {
   const db = open();
   addPlayer(db, 'p1', 'Ana');
   addPlayer(db, 'p2', 'Luis');
@@ -169,7 +171,7 @@ test('free ranking keeps only each player best, ties share rank, and drops relea
   expect(top.map((r) => [r.name, r.eaten, r.rank, r.you])).toEqual([
     ['Ana', 450, 1, false],
     ['Luis', 300, 2, false],
-    ['Sofia', 300, 2, true],
+    ['Sofia', 300, 3, true],
   ]);
 
   const standing = db.query(FREE_VIEWER_STANDING).get('p1') as { rank: number; total: number; below: number };

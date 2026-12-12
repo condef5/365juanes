@@ -1,48 +1,48 @@
 # 365 juanes
 
-Reto diario inspirado en la selva peruana: hay 365 juanes en la olla y todos los jugadores reciben los mismos platos. Junta 3 o más iguales, encadena combos y trata de vaciarla.
+Daily puzzle inspired by the Peruvian Amazon: there are 365 juanes in the pot and every player gets the same dishes. Match 3 or more of the same kind, chain combos, and try to empty the pot.
 
-Juega en [365juanes.tingo.pe](https://365juanes.tingo.pe).
+Play at [365juanes.tingo.pe](https://365juanes.tingo.pe).
 
 <p align="center">
-  <img src="docs/screenshots/mesa.png" width="200" alt="La mesa del día, con los platos listos para servir">
-  <img src="docs/screenshots/tutorial.png" width="200" alt="Tutorial: la olla de 365 juanes">
-  <img src="docs/screenshots/ranking.png" width="200" alt="Ranking del reto de hoy">
-  <img src="docs/screenshots/olla-vacia.png" width="200" alt="Salón de la fama Olla vacía">
+  <img src="docs/screenshots/mesa.png" width="200" alt="Today's table, with dishes ready to serve">
+  <img src="docs/screenshots/tutorial.png" width="200" alt="Tutorial: empty the pot of 365 juanes">
+  <img src="docs/screenshots/ranking.png" width="200" alt="Today's challenge leaderboard">
+  <img src="docs/screenshots/olla-vacia.png" width="200" alt="Olla vacía Hall of Fame">
 </p>
 
-## Cómo se juega
+## How to play
 
-- Los platos llegan de a dos (patarashca, inchicapi, juane y tacacho). Toca una casilla de la mesa (6×6) para servirlos: nada cae ni se acomoda solo.
-- Tres o más iguales en fila o columna desaparecen. Cada plato que eliminas es un juane menos en la olla.
-- Cada turno seguido en que limpias algo sube tu combo. Al llegar a ×5 ganas una ayuda al azar.
-- Empiezas el día con 2 charapitas (queman un área de 3×3) y 1 giro (durante 5 turnos puedes rotar los platos).
-- Cada 8 horas se cocinan 2 intentos más (00:00, 08:00 y 16:00, hora de Lima); puedes guardar hasta 4. Al ranking va tu mejor intento del día.
+- Dishes arrive in pairs (*patarashca*, *inchicapi*, *juane*, and *tacacho*). Tap a cell on the 6×6 table to serve them—nothing falls or shifts on its own.
+- Three or more matching dishes in a row or column disappear. Every dish you clear is one fewer juane in the pot.
+- Clearing dishes on consecutive turns builds your combo. At ×5, you earn a random helper.
+- You start the day with 2 *charapitas* (burn a 3×3 area) and 1 *giro* (lets you rotate dishes for 5 turns).
+- Every 8 hours, 2 more attempts are cooked (00:00, 08:00, and 16:00 Lima time); you can hold up to 4. Your best attempt of the day goes to the leaderboard.
 
-## Características
+## Features
 
-- Un reto nuevo cada día, igual para todos (el día cambia a medianoche en hora de Lima).
-- Ranking de hoy, con flechas a días anteriores y tu lugar en el percentil.
-- Salón de la fama **Olla vacía**: quienes se comieron los 365 juanes en un solo intento.
-- Código de transferencia para usar el mismo jugador en otro dispositivo.
-- El servidor vuelve a reproducir cada jugada, así no se pueden falsificar los resultados.
+- A new daily challenge every day, identical for everyone (resets at midnight Lima time).
+- Daily leaderboard with arrows to browse previous days and your percentile standing.
+- **Olla vacía** (Empty Pot) Hall of Fame: players who ate all 365 juanes in a single attempt.
+- Transfer code to use the same player profile on another device.
+- Server-side move replay validates every run so scores can't be forged.
 
 ## Stack
 
-- Frontend: Vite, Solid, TypeScript y Tailwind CSS.
-- API y ranking: Cloudflare Worker con D1.
-- Tests y scripts: bun.
+- Frontend: Vite, Solid, TypeScript, and Tailwind CSS.
+- API and leaderboard: Cloudflare Worker with D1.
+- Tests and scripts: Bun.
 
-## Desarrollo local
+## Local development
 
 ```bash
 bun install
 bun run db:migrate:local
-bun run dev          # app en :5174
-bun run dev:server   # API en :8787 (Vite proxifica /api)
+bun run dev          # app on :5174
+bun run dev:server   # API on :8787 (Vite proxies /api)
 ```
 
-Otras tareas útiles:
+Other useful commands:
 
 ```bash
 bun test src
@@ -50,25 +50,25 @@ bun run typecheck
 bun run build
 ```
 
-El botón DEV (abajo a la izquierda) solo aparece con `bun run dev`. `.dev.vars` (`DEV=1`) habilita los endpoints de desarrollo del worker; no se despliega a producción.
+The `DEV` button (bottom-left) only appears with `bun run dev`. `.dev.vars` (`DEV=1`) enables the worker's development endpoints and is not deployed to production.
 
 ## Deploy
 
-Hace falta haber iniciado sesión con Wrangler (`npx wrangler login`). La base D1 `juanes` y el dominio `365juanes.tingo.pe` ya están en `wrangler.jsonc`. `.env.production` define `VITE_SITE_URL` para las previews al compartir el enlace.
+You need to be logged in with Wrangler (`npx wrangler login`). The `juanes` D1 database and the `365juanes.tingo.pe` domain are already configured in `wrangler.jsonc`. `.env.production` sets `VITE_SITE_URL` for link-sharing previews.
 
 ```bash
-bun run db:migrate   # solo si hay migraciones nuevas
+bun run db:migrate   # only if there are new migrations
 bun run deploy       # bun run build && wrangler deploy
 ```
 
-## Estructura
+## Structure
 
 ```
-src/            frontend y motor del juego
-src/engine/     lógica pura del puzzle diario (sin DOM ni Solid)
-src/ui/         interfaz
-worker/         API del ranking y de las transferencias
-migrations/     esquema de D1
-public/         imágenes, sonidos y manifest
-scripts/        arte de marca (imagen para compartir e iconos)
+src/            frontend and game engine
+src/engine/     pure daily puzzle logic (no DOM or Solid)
+src/ui/         user interface
+worker/         leaderboard and transfer API
+migrations/     D1 schema
+public/         images, sounds, and manifest
+scripts/        brand art (share image and icons)
 ```

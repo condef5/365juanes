@@ -2,7 +2,8 @@ import type { FreeLeaderboardEntry, HallEntry, LeaderboardEntry } from '../src/l
 
 export const TOP_SIZE = 50;
 
-// Best attempt per player that day, then a competitive rank (ties share a rank; the next rank skips).
+// Best attempt per player that day, then places 1, 2, 3…: more juanes, then a higher combo, then
+// whoever got there first.
 export const BEST_PER_PLAYER = `
   WITH ranked AS (
     SELECT player_id, eaten, best_combo, status, created_at, city,
@@ -11,24 +12,16 @@ export const BEST_PER_PLAYER = `
     FROM attempts WHERE day = ?1
   ),
   best AS (
-    SELECT *, RANK() OVER (ORDER BY eaten DESC, best_combo DESC) AS rank FROM ranked WHERE pick = 1
+    SELECT *, ROW_NUMBER() OVER (ORDER BY eaten DESC, best_combo DESC, created_at) AS rank FROM ranked WHERE pick = 1
   )`;
 
-// Everyone whose competitive rank is at least as good as the player in position 50, so a tie at the
-// cutoff isn't split; plus the viewer's own row (?2) when they fall below that group.
-export const TOP = `${BEST_PER_PLAYER},
-  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY rank, created_at) AS position FROM best),
-  cutoff AS (
-    SELECT COALESCE(
-      (SELECT rank FROM listed WHERE position = ${TOP_SIZE}),
-      (SELECT MAX(rank) FROM listed)
-    ) AS rank
-  )
-  SELECT p.name, l.city, l.eaten, l.best_combo AS bestCombo, l.status, l.attempts, l.rank, l.position,
+// The top 50, plus the viewer's own row (?2) when they fall below it.
+export const TOP = `${BEST_PER_PLAYER}
+  SELECT p.name, l.city, l.eaten, l.best_combo AS bestCombo, l.status, l.attempts, l.rank, l.rank AS position,
          l.player_id = ?2 AS you
-  FROM listed l JOIN players p ON p.player_id = l.player_id
-  WHERE l.rank <= (SELECT rank FROM cutoff) OR l.player_id = ?2
-  ORDER BY l.position`;
+  FROM best l JOIN players p ON p.player_id = l.player_id
+  WHERE l.rank <= ${TOP_SIZE} OR l.player_id = ?2
+  ORDER BY l.rank`;
 
 export const VIEWER_STANDING = `${BEST_PER_PLAYER}
   SELECT rank, (SELECT COUNT(*) FROM best) AS total, (SELECT COUNT(*) FROM best worse WHERE worse.rank > me.rank) AS below
@@ -82,44 +75,34 @@ export const RAISE_BEST_COMBO = `UPDATE attempts SET best_combo = ?4
 
 export type Listed = { you: number; position: number; rank: number };
 
-// Rows come back as the cutoff group plus, maybe, the viewer below it; SQLite booleans arrive as 0/1.
+// Rows come back as the top 50 plus, maybe, the viewer below it; SQLite booleans arrive as 0/1.
 export function splitTop<T extends Listed>(rows: T[]) {
   const entries = rows.map(({ position, ...row }) => ({
     position,
-    rank: row.rank,
     entry: { ...row, you: row.you === 1 } as Omit<T, 'you' | 'position'> & { you: boolean },
   }));
-  const cutoffRank = entries.find((e) => e.position === TOP_SIZE)?.rank ?? null;
-  const inTop = (e: (typeof entries)[0]) => cutoffRank === null || e.rank <= cutoffRank;
   return {
-    top: entries.filter(inTop).map((e) => e.entry),
-    you: entries.find((e) => !inTop(e))?.entry ?? null,
+    top: entries.filter((e) => e.position <= TOP_SIZE).map((e) => e.entry),
+    you: entries.find((e) => e.position > TOP_SIZE)?.entry ?? null,
   };
 }
 
-// Free mode: best run per active player (excluding released names), ties share a rank and earlier record orders first.
+// Free mode: best run per active player (excluding released names), places 1, 2, 3…; on a tie the earlier record goes first.
 export const FREE_RANKED = `
   WITH ranked AS (
     SELECT f.player_id, f.eaten, f.pieces, f.city, f.created_at,
-           RANK() OVER (ORDER BY f.eaten DESC) AS rank
+           ROW_NUMBER() OVER (ORDER BY f.eaten DESC, f.created_at) AS rank
     FROM free_best f
     JOIN players p ON p.player_id = f.player_id
     WHERE p.name_key NOT LIKE 'released:%'
   )`;
 
-export const FREE_TOP = `${FREE_RANKED},
-  listed AS (SELECT *, ROW_NUMBER() OVER (ORDER BY rank, created_at) AS position FROM ranked),
-  cutoff AS (
-    SELECT COALESCE(
-      (SELECT rank FROM listed WHERE position = ${TOP_SIZE}),
-      (SELECT MAX(rank) FROM listed)
-    ) AS rank
-  )
-  SELECT p.name, l.city, l.eaten, l.pieces, l.rank, l.position,
+export const FREE_TOP = `${FREE_RANKED}
+  SELECT p.name, l.city, l.eaten, l.pieces, l.rank, l.rank AS position,
          l.player_id = ?1 AS you
-  FROM listed l JOIN players p ON p.player_id = l.player_id
-  WHERE l.rank <= (SELECT rank FROM cutoff) OR l.player_id = ?1
-  ORDER BY l.position`;
+  FROM ranked l JOIN players p ON p.player_id = l.player_id
+  WHERE l.rank <= ${TOP_SIZE} OR l.player_id = ?1
+  ORDER BY l.rank`;
 
 export const FREE_VIEWER_STANDING = `${FREE_RANKED}
   SELECT rank, (SELECT COUNT(*) FROM ranked) AS total, (SELECT COUNT(*) FROM ranked worse WHERE worse.rank > me.rank) AS below
