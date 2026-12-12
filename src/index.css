@@ -127,7 +127,7 @@ body {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  container-type: size;
+  container: board-area / size;
   display: flex;
   justify-content: center;
 }
@@ -142,6 +142,8 @@ body {
 .play[data-finished] {
   justify-content: flex-start;
   min-height: 100%;
+  /* The result card takes the full layout width, like the HUD; the mesa keeps its own size. */
+  width: 100%;
 }
 
 .play {
@@ -1323,5 +1325,39 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .win-stamp {
     animation: none;
+  }
+}
+
+/* Short screens (Safari with its bars, small phones): tighter card so it fits without scrolling. */
+@container board-area (max-height: 460px) {
+  .finish-overlay {
+    gap: 0.45rem;
+    margin-top: calc(0.75 * var(--cell-size));
+  }
+
+  .finish-overlay .result-strip {
+    gap: 0.45rem;
+    padding: 0.65rem 0.85rem 0.75rem;
+  }
+
+  .finish-overlay .result-score {
+    font-size: var(--text-4xl);
+  }
+
+  .finish-overlay .compact-wait {
+    gap: 0.45rem;
+    padding-top: 0.55rem;
+  }
+
+  .finish-overlay .compact-clock {
+    font-size: var(--text-2xl);
+  }
+
+  .finish-overlay .wait-pot {
+    display: none;
+  }
+
+  .finish-overlay .push.py-3 {
+    padding-block: 0.6rem;
   }
 }

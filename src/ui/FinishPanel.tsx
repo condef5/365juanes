@@ -59,8 +59,8 @@ export function ResultStrip(props: {
         </Show>
       </div>
       <div class="flex items-end justify-between gap-3">
-        <span class="flex items-baseline gap-1">
-          <span class="font-mono text-5xl leading-none font-semibold text-accent tabular-nums">{shown()}</span>
+        <span class="flex shrink-0 items-baseline gap-1">
+          <span class="result-score font-mono text-5xl leading-none font-semibold text-accent tabular-nums">{shown()}</span>
           <span class="font-mono text-sm text-muted tabular-nums">
             {props.goal === null ? 'juanes' : `/${props.goal}`}
           </span>
