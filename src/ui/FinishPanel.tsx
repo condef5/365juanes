@@ -214,27 +214,29 @@ export function WaitCard(props: {
 }
 
 /**
- * Primary action, then Compartir and Resultados side by side.
+ * The actions of the end-of-game sheet, split in two slots so the sheet can pin the main action
+ * to its bottom edge: `secondary` is the row above (Compartir / Resultados, or Modo libre /
+ * Resultados) and `primary` is the main action at the bottom.
  * `emphasizeShare` outlines Compartir in the accent (this attempt is today's best);
  * `sharePrimary` drops the Compartir button because the primary action already is sharing,
- * and `secondary` (e.g. modo libre) takes its place next to Resultados.
+ * and `alt` (e.g. modo libre) takes its place next to Resultados.
  */
 export function FinishActions(props: {
+  slot: 'primary' | 'secondary';
   primary: JSX.Element;
   onShare: () => void;
   onResults: () => void;
   emphasizeShare?: boolean;
   sharePrimary?: boolean;
-  secondary?: JSX.Element;
+  alt?: JSX.Element;
 }) {
   return (
-    <div class="flex w-full flex-col gap-2">
-      {props.primary}
-      <div class="grid grid-cols-2 gap-2">
-        <Show
-          when={!props.sharePrimary}
-          fallback={props.secondary ?? <span />}
-        >
+    <Show
+      when={props.slot === 'secondary'}
+      fallback={<div class="flex w-full flex-col">{props.primary}</div>}
+    >
+      <div class="grid w-full grid-cols-2 gap-2">
+        <Show when={!props.sharePrimary} fallback={props.alt ?? <span />}>
           <button
             type="button"
             class="push py-2.5 text-sm"
@@ -250,6 +252,6 @@ export function FinishActions(props: {
           Resultados
         </button>
       </div>
-    </div>
+    </Show>
   );
 }
