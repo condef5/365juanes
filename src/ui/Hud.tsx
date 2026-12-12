@@ -32,10 +32,10 @@ function Stat(props: { label: string; children: JSX.Element; hot?: boolean; clas
   );
 }
 
-function CountdownUnit(props: { value: string; unit: string; pulse?: boolean }) {
+function CountdownUnit(props: { value: string; unit: string }) {
   return (
     <span class="attempts-unit">
-      <span class={props.pulse ? 'attempts-digits attempts-digits-tick' : 'attempts-digits'}>{props.value}</span>
+      <span class="attempts-digits">{props.value}</span>
       <span class="attempts-suffix">{props.unit}</span>
     </span>
   );
@@ -78,7 +78,7 @@ export function AttemptsCountdown(props: {
         <span class="attempts-clock" aria-hidden="true">
           <CountdownUnit value={parts().hours} unit="h" />
           <CountdownUnit value={parts().minutes} unit="min" />
-          <CountdownUnit value={parts().seconds} unit="s" pulse />
+          <CountdownUnit value={parts().seconds} unit="s" />
         </span>
       </Show>
     </div>

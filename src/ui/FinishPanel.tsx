@@ -4,7 +4,7 @@ import { ATTEMPTS_PER_WINDOW, type CountdownKind, msUntilNextWindow, WINDOW_MS }
 import type { PwaController } from '../pwa';
 import { clicky } from '../sound';
 import { counted, nextAttemptsAtCopy, nextAttemptsCopy, windowCountdownParts } from './format';
-import { EyeIcon, PotIcon, ShareIcon } from './icons';
+import { PotIcon, ShareIcon } from './icons';
 import { NotifyPrompt } from './InstallGuide';
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -37,8 +37,6 @@ export function ResultStrip(props: {
   best: string | null;
   bestIsThis?: boolean;
   complete?: boolean;
-  /** Brings the mesa to the front so the player can look at it. */
-  onPeek?: () => void;
   /** Extra rows inside the same card, such as the wait clock. */
   children?: JSX.Element;
 }) {
@@ -47,16 +45,6 @@ export function ResultStrip(props: {
     <section class="result-strip" data-complete={props.complete ? '' : undefined}>
       <div class="flex items-center justify-between gap-3">
         <span class="text-xs font-bold uppercase tracking-widest text-muted">{props.title}</span>
-        <Show when={props.onPeek}>
-          <button
-            type="button"
-            class="link flex items-center gap-1 text-xs font-semibold text-muted"
-            ref={clicky()}
-            onClick={() => props.onPeek?.()}
-          >
-            <EyeIcon size={14} /> Ver mi mesa
-          </button>
-        </Show>
       </div>
       <div class="flex items-end justify-between gap-3">
         <span class="flex shrink-0 items-baseline gap-1">

@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Show, onSettled } from "solid-js";
+import { clicky } from "../sound";
 import {
   createGuard,
   guardClick,
@@ -12,6 +13,7 @@ import {
  * pointer event meant for what is behind it. The main action is always the last row, pinned to
  * the bottom edge (thumb zone), so it sits in the same spot whether or not the wait clock shows.
  * Taps that arrive in the first moments after it opens are ignored (see finish-guard.ts).
+ * "Ver mi mesa" slides it down to its handle (no backdrop) and the handle brings it back up.
  */
 export function FinishSheet(props: {
   open: boolean;
@@ -22,6 +24,10 @@ export function FinishSheet(props: {
   secondary: JSX.Element;
   /** Main action, fixed at the bottom of the sheet. */
   primary: JSX.Element;
+  /** Below the main action, such as the name form for players without one. */
+  footer?: JSX.Element;
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
 }) {
   let guard = createGuard(0);
   let sheet: HTMLElement | undefined;
@@ -60,19 +66,34 @@ export function FinishSheet(props: {
 
   return (
     <Show when={props.open}>
-      <div class="finish-layer">
+      <div class="finish-layer" data-collapsed={props.collapsed ? "" : undefined}>
         <div class="finish-backdrop" aria-hidden="true" />
         <div
           class="finish-sheet"
           role="dialog"
-          aria-modal="true"
+          aria-modal={props.collapsed ? undefined : "true"}
           aria-label={props.label}
           tabindex="-1"
           ref={listen}
         >
-          <div class="finish-sheet-body">{props.children}</div>
-          <div class="finish-sheet-secondary">{props.secondary}</div>
-          <div class="finish-sheet-primary">{props.primary}</div>
+          <button
+            type="button"
+            class="finish-handle"
+            aria-expanded={props.collapsed ? "false" : "true"}
+            ref={clicky()}
+            onClick={() => props.onCollapsedChange(!props.collapsed)}
+          >
+            <span class="finish-handle-bar" aria-hidden="true" />
+            <span>{props.collapsed ? "Ver resultado" : "Ver mi mesa"}</span>
+          </button>
+          <div class="finish-sheet-content" inert={props.collapsed}>
+            <div class="finish-sheet-body">{props.children}</div>
+            <div class="finish-sheet-secondary">{props.secondary}</div>
+            <div class="finish-sheet-primary">{props.primary}</div>
+            <Show when={props.footer}>
+              <div class="finish-sheet-footer">{props.footer}</div>
+            </Show>
+          </div>
         </div>
       </div>
     </Show>
