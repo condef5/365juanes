@@ -19,7 +19,8 @@ import {
 import { click, comboChime, play } from '../sound';
 import { storage } from '../storage';
 
-export const CLEAR_ANIMATION_MS = 550;
+/** How long cleared platos pop before the next move; matches the `pop` animation in index.css. */
+export const CLEAR_ANIMATION_MS = 280;
 
 function restorePlay(day: number): DayPlay {
   const saved = storage.play(day);
