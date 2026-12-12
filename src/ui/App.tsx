@@ -38,11 +38,12 @@ import { FreeResults } from './FreeResults';
 import { Dock, FreeHud, Hint, Hud } from './Hud';
 import { CompactWait, FinishActions, ResultStrip } from './FinishPanel';
 import { FinishSheet } from './FinishSheet';
+import { NameForm } from './NameForm';
 import { createOnceGate } from './finish-guard';
 import { InstallGuide } from './InstallGuide';
 import { Leaderboard, type RankingTab } from './Leaderboard';
 import { Results } from './Results';
-import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
+import { chiliHintCopy, comboHintCopy, rotateHintCopy, shouldShowComboHint } from './onboarding';
 import { Tutorial, type TutorialMode } from './Tutorial';
 import { ShareSheet, type ShareRequest } from './ShareSheet';
 import { dailyFinishLines, PLAY_FREE_WHILE_WAITING, retryAttemptsCopy } from './format';
@@ -65,6 +66,11 @@ function initialMode(): GameMode {
   return storage.mode();
 }
 
+/** How long the finished mesa shows alone before the result sheet rises. */
+const FINISH_BEAT_MS = 700;
+/** On a win the stamp plays first (it lands at about 800ms). */
+const FINISH_BEAT_WIN_MS = 1600;
+
 export function App() {
   maybeResetOnboarding();
   const day = dayNumber();
@@ -84,13 +90,19 @@ export function App() {
     onActivateRotate: () => teachHint('rotate', rotateHintCopy),
   });
   const activeGame = () => (mode() === 'free' ? freeGame : game);
-  // Finished attempt: the result opens as a bottom sheet over the mesa; "Ver mi mesa" hides the
-  // sheet so the full mesa shows, and "Ver resultado" opens it again.
+  // Finished attempt: the mesa shows alone for a beat (longer on a win, so the stamp plays), then
+  // the result rises as a bottom sheet. "Ver mi mesa" slides the sheet down to its handle.
   const [peek, setPeek] = createSignal(false);
+  const [sheetReady, setSheetReady] = createSignal(false);
   createEffect(
     () => [mode(), activeGame().finished()] as const,
-    () => {
+    ([, finished]) => {
       setPeek(false);
+      setSheetReady(false);
+      if (!finished) return;
+      const won = mode() === 'daily' && game.state().status === 'complete';
+      const timer = setTimeout(() => setSheetReady(true), won ? FINISH_BEAT_WIN_MS : FINISH_BEAT_MS);
+      return () => clearTimeout(timer);
     },
   );
   const dailyCanRetry = () => (previewAttemptsLeft() !== null ? previewAttemptsLeft()! > 0 : game.summary().canRetry);
@@ -364,12 +376,7 @@ export function App() {
 
   function endAttempt() {
     saveResult({});
-    const remaining = game.summary().attemptsLeft;
-    const lastWindow = game.summary().lastWindow;
-    teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete', lastWindow));
-    // The card over the mesa already shows the result; the modal only opens on its own to ask
-    // for a name (needed for the ranking), and after the win celebration has played.
-    if (!playerName()) setTimeout(() => setResultsOpen(true), game.state().status === 'complete' ? 2600 : 1200);
+    // The sheet asks for a missing name itself; nothing else opens on its own.
     if (playerName()) {
       submitPending(playerName()).catch(warnUnsaved);
     }
@@ -388,7 +395,6 @@ export function App() {
         });
       }
     }
-    if (!playerName()) setTimeout(() => setFreeResultsOpen(true), 1200);
     if (playerName() && !hasGrant) {
       submitFreePending(playerName()).catch(warnUnsaved);
     }
@@ -512,10 +518,6 @@ export function App() {
       if (hint === 'combo') toast(comboHintCopy.title, { description: comboHintCopy.description });
       else if (hint === 'chili') toast(chiliHintCopy.title, { description: chiliHintCopy.description });
       else if (hint === 'giro' || hint === 'rotate') toast(rotateHintCopy.title, { description: rotateHintCopy.description });
-      else if (hint === 'attempt') {
-        const copy = attemptHintCopy(2);
-        toast(copy.title, { description: copy.description });
-      }
     }
     fetchStats(playerId())
       .then((stats) => {
@@ -682,11 +684,6 @@ export function App() {
                 <span class="win-stamp-count">{POT_SIZE}/{POT_SIZE}</span>
               </div>
             </Show>
-            <Show when={activeGame().finished() && peek()}>
-              <button type="button" class="push peek-back" ref={clicky()} onClick={() => setPeek(false)}>
-                Ver resultado
-              </button>
-            </Show>
           </div>
           {/* Keep the hint and dock's space while the attempt is over, so the mesa keeps its size and place. */}
           <Show when={activeGame().finished()}>
@@ -810,8 +807,21 @@ export function App() {
         </Loading>
       )}
       <FinishSheet
-        open={activeGame().finished() && !peek() && !resultsOpen() && !freeResultsOpen() && !shareOpen() && !rankingOpen() && !playerOpen() && !tutorialOpen() && !installOpen()}
+        open={activeGame().finished() && sheetReady() && !resultsOpen() && !freeResultsOpen() && !shareOpen() && !rankingOpen() && !playerOpen() && !tutorialOpen() && !installOpen()}
         label="Resultado"
+        collapsed={peek()}
+        onCollapsedChange={setPeek}
+        footer={
+          <Show when={!playerName()}>
+            <NameForm
+              name=""
+              compact
+              hint={mode() === 'free' ? 'Ponte un nombre para entrar al ranking libre.' : 'Ponte un nombre para entrar al ranking con tu mejor intento.'}
+              onSave={saveName}
+              onEnterCode={() => openPlayer('redeem')}
+            />
+          </Show>
+        }
         secondary={
           <Show
             when={mode() === 'free'}
@@ -932,7 +942,6 @@ export function App() {
               goal={POT_SIZE}
               bestIsThis={bestToday() <= dailyEaten()}
               complete={dailyComplete()}
-              onPeek={() => setPeek(true)}
             >
               <Show when={dailyWaiting()}>
                 <CompactWait
@@ -960,7 +969,6 @@ export function App() {
                     : null
             }
             bestIsThis={freeGame.lastWasNewRecord() || (freeGame.best()?.eaten ?? 0) <= freeGame.eaten()}
-            onPeek={() => setPeek(true)}
           />
         </Show>
       </FinishSheet>

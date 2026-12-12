@@ -1220,16 +1220,6 @@ body {
   color: var(--color-accent);
 }
 
-.peek-back {
-  z-index: 3;
-  align-self: start;
-  justify-self: center;
-  margin-top: calc(6 * var(--cell-size) + 7 * var(--board-gap) + 0.75rem);
-  padding: 0.55rem 1rem;
-  font-size: var(--text-sm);
-  animation: rise-in 250ms ease-out both;
-}
-
 /* Small phones (iPhone SE): smaller clock, no pot, so the row never overflows the mesa's width. */
 @container (max-width: 300px) {
   .compact-wait .wait-pot {
@@ -1445,7 +1435,8 @@ body {
   position: absolute;
   inset: 0;
   background: rgb(6 10 18 / 0.66);
-  animation: finish-fade 180ms ease-out both;
+  animation: finish-fade 180ms ease-out backwards;
+  transition: opacity 200ms ease;
 }
 
 .finish-sheet {
@@ -1462,7 +1453,9 @@ body {
     inset 0 1px 0 var(--color-line),
     0 -20px 50px -20px rgb(0 0 0 / 0.8);
   outline: none;
-  animation: finish-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* backwards, not both: a filled animation would pin transform and block the collapse transition. */
+  animation: finish-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .finish-sheet-body {
@@ -1478,6 +1471,62 @@ body {
 
 .finish-sheet .push:disabled {
   opacity: 0.6;
+}
+
+/* Slid down to its handle: the mesa is fully visible and tappable around it. */
+.finish-layer[data-collapsed] {
+  pointer-events: none;
+}
+
+.finish-layer[data-collapsed] .finish-backdrop {
+  opacity: 0;
+}
+
+.finish-layer[data-collapsed] .finish-sheet {
+  pointer-events: auto;
+  transform: translateY(calc(100% - 3rem - var(--safe-bottom)));
+}
+
+.finish-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.3rem;
+  margin: -0.9rem -0.75rem 0;
+  padding: 0.5rem 0.75rem 0.35rem;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.finish-handle-bar {
+  width: 2.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--color-line);
+}
+
+.finish-handle:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+}
+
+.finish-sheet-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+}
+
+.finish-sheet-footer {
+  flex-shrink: 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-line);
 }
 
 @keyframes finish-fade {
@@ -1496,6 +1545,10 @@ body {
   .finish-backdrop,
   .finish-sheet {
     animation: none;
+  }
+
+  .finish-sheet {
+    transition: none;
   }
 }
 
