@@ -807,7 +807,8 @@ export function App() {
         </Loading>
       )}
       <FinishSheet
-        open={activeGame().finished() && sheetReady() && !resultsOpen() && !freeResultsOpen() && !shareOpen() && !rankingOpen() && !playerOpen() && !tutorialOpen() && !installOpen()}
+        open={activeGame().finished() && sheetReady()}
+        hidden={resultsOpen() || freeResultsOpen() || shareOpen() || rankingOpen() || playerOpen() || tutorialOpen() || installOpen()}
         label="Resultado"
         collapsed={peek()}
         onCollapsedChange={setPeek}

@@ -17,6 +17,8 @@ import {
  */
 export function FinishSheet(props: {
   open: boolean;
+  /** Another dialog is on top: hide the sheet but keep it mounted, so it doesn't replay its entrance or score count. */
+  hidden?: boolean;
   label: string;
   /** Result card (score, comparisons, wait clock). */
   children: JSX.Element;
@@ -66,7 +68,12 @@ export function FinishSheet(props: {
 
   return (
     <Show when={props.open}>
-      <div class="finish-layer" data-collapsed={props.collapsed ? "" : undefined}>
+      <div
+        class="finish-layer"
+        data-collapsed={props.collapsed ? "" : undefined}
+        data-hidden={props.hidden ? "" : undefined}
+        inert={props.hidden}
+      >
         <div class="finish-backdrop" aria-hidden="true" />
         <div
           class="finish-sheet"

@@ -1477,6 +1477,11 @@ body {
   opacity: 0.6;
 }
 
+/* Under another dialog: hidden, not unmounted, so nothing replays when that dialog closes. */
+.finish-layer[data-hidden] {
+  visibility: hidden;
+}
+
 /* Slid down to its handle: the mesa is fully visible and tappable around it. */
 .finish-layer[data-collapsed] {
   pointer-events: none;
