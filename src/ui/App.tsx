@@ -37,6 +37,8 @@ import { createFreeGame, type FreeRunEnd } from './free-game';
 import { FreeResults } from './FreeResults';
 import { Dock, FreeHud, Hint, Hud } from './Hud';
 import { CompactWait, FinishActions, ResultStrip } from './FinishPanel';
+import { FinishSheet } from './FinishSheet';
+import { createOnceGate } from './finish-guard';
 import { InstallGuide } from './InstallGuide';
 import { Leaderboard, type RankingTab } from './Leaderboard';
 import { Results } from './Results';
@@ -82,7 +84,8 @@ export function App() {
     onActivateRotate: () => teachHint('rotate', rotateHintCopy),
   });
   const activeGame = () => (mode() === 'free' ? freeGame : game);
-  // Finished attempt: the result card sits over the mesa; "peek" brings the mesa back to the front.
+  // Finished attempt: the result opens as a bottom sheet over the mesa; "Ver mi mesa" hides the
+  // sheet so the full mesa shows, and "Ver resultado" opens it again.
   const [peek, setPeek] = createSignal(false);
   createEffect(
     () => [mode(), activeGame().finished()] as const,
@@ -391,12 +394,30 @@ export function App() {
     }
   }
 
+  // Double-tap protection: the first tap locks the button until a new attempt is under way
+  // (the game is no longer finished), so a second tap can't start or spend another attempt.
+  const retryGate = createOnceGate();
+  const [retryLocked, setRetryLocked] = createSignal(false);
+  createEffect(
+    () => activeGame().finished(),
+    (finished) => {
+      if (!finished) {
+        retryGate.reset();
+        setRetryLocked(false);
+      }
+    },
+  );
+
   function playFreeAgain() {
+    if (!retryGate.tryEnter()) return;
+    setRetryLocked(true);
     setFreeResultsOpen(false);
     freeGame.newRun();
   }
 
   function retry() {
+    if (!retryGate.tryEnter()) return;
+    setRetryLocked(true);
     setResultsOpen(false);
     game.newAttempt();
   }
@@ -661,103 +682,16 @@ export function App() {
                 <span class="win-stamp-count">{POT_SIZE}/{POT_SIZE}</span>
               </div>
             </Show>
-            <Show when={activeGame().finished()}>
-              <div class="finish-overlay" inert={peek()}>
-                <Show
-                  when={mode() === 'free'}
-                  fallback={
-                    <>
-                      <ResultStrip
-                        {...dailyFinishLines(dailyEaten(), bestToday(), dailyComplete(), dailyComparisons())}
-                        eaten={dailyEaten()}
-                        goal={POT_SIZE}
-                        bestIsThis={bestToday() <= dailyEaten()}
-                        complete={dailyComplete()}
-                        onPeek={() => setPeek(true)}
-                      >
-                        <Show when={dailyWaiting()}>
-                          <CompactWait
-                            kind={game.summary().countdownKind}
-                            dayOver={game.summary().dayOver}
-                            pwa={pwa}
-                            onEnableNotifications={() => void enableNotifications()}
-                          />
-                        </Show>
-                      </ResultStrip>
-                      <FinishActions
-                        onShare={share}
-                        onResults={() => setResultsOpen(true)}
-                        emphasizeShare={dailyBestIsThis()}
-                        sharePrimary={!dailyCanRetry() && !dailyComplete()}
-                        secondary={
-                          <Show when={!dailyCanRetry()}>
-                            <button type="button" class="push py-2.5 text-sm" ref={clicky()} onClick={() => switchMode('free')}>
-                              <InfinityIcon size={16} class="text-accent" /> Modo libre
-                            </button>
-                          </Show>
-                        }
-                        primary={
-                          <Show
-                            when={dailyCanRetry()}
-                            fallback={
-                              <Show
-                                when={!dailyComplete()}
-                                fallback={
-                                  <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => switchMode('free')}>
-                                    <InfinityIcon size={18} /> {PLAY_FREE_WHILE_WAITING}
-                                  </button>
-                                }
-                              >
-                                <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={share}>
-                                  <ShareIcon size={18} /> Compartir mi resultado
-                                </button>
-                              </Show>
-                            }
-                          >
-                            <button type="button" class="push w-full py-3" data-tone="accent" data-retry ref={clicky()} onClick={retry}>
-                              <RotateIcon size={18} /> {retryAttemptsCopy(previewAttemptsLeft() ?? game.summary().attemptsLeft)}
-                            </button>
-                          </Show>
-                        }
-                      />
-                    </>
-                  }
-                >
-                  <ResultStrip
-                    title="Se llenó la mesa"
-                    eaten={freeGame.eaten()}
-                    goal={null}
-                    note={`${freeGame.state().pieceIndex} platos`}
-                    best={
-                      freeGame.lastWasNewRecord()
-                        ? '¡Nuevo récord!'
-                        : (freeGame.best()?.eaten ?? 0) > freeGame.eaten()
-                          ? `Récord: ${freeGame.best()!.eaten}`
-                          : freeGame.eaten() > 0
-                            ? 'Tu récord'
-                            : null
-                    }
-                    bestIsThis={freeGame.lastWasNewRecord() || (freeGame.best()?.eaten ?? 0) <= freeGame.eaten()}
-                    onPeek={() => setPeek(true)}
-                  />
-                  <FinishActions
-                    onShare={shareFree}
-                    onResults={() => setFreeResultsOpen(true)}
-                    primary={
-                      <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={playFreeAgain}>
-                        <RotateIcon size={18} /> Jugar de nuevo
-                      </button>
-                    }
-                  />
-                </Show>
-              </div>
-              <Show when={peek()}>
-                <button type="button" class="push peek-back" ref={clicky()} onClick={() => setPeek(false)}>
-                  <CloseIcon size={16} /> Volver al resultado
-                </button>
-              </Show>
+            <Show when={activeGame().finished() && peek()}>
+              <button type="button" class="push peek-back" ref={clicky()} onClick={() => setPeek(false)}>
+                Ver resultado
+              </button>
             </Show>
           </div>
+          {/* Keep the hint and dock's space while the attempt is over, so the mesa keeps its size and place. */}
+          <Show when={activeGame().finished()}>
+            <div class="play-reserve" aria-hidden="true" inert />
+          </Show>
           <Show when={!activeGame().finished()}>
             <Hint game={activeGame()} />
             <Dock game={activeGame()} />
@@ -875,6 +809,161 @@ export function App() {
           />
         </Loading>
       )}
+      <FinishSheet
+        open={activeGame().finished() && !peek() && !resultsOpen() && !freeResultsOpen() && !shareOpen() && !rankingOpen() && !playerOpen() && !tutorialOpen() && !installOpen()}
+        label="Resultado"
+        secondary={
+          <Show
+            when={mode() === 'free'}
+            fallback={
+              <FinishActions
+                slot="secondary"
+                                      onShare={share}
+                                      onResults={() => setResultsOpen(true)}
+                                      emphasizeShare={dailyBestIsThis()}
+                                      sharePrimary={!dailyCanRetry() && !dailyComplete()}
+                                      alt={
+                                        <Show when={!dailyCanRetry()}>
+                                          <button type="button" class="push py-2.5 text-sm" ref={clicky()} onClick={() => switchMode('free')}>
+                                            <InfinityIcon size={16} class="text-accent" /> Modo libre
+                                          </button>
+                                        </Show>
+                                      }
+                                      primary={
+                                        <Show
+                                          when={dailyCanRetry()}
+                                          fallback={
+                                            <Show
+                                              when={!dailyComplete()}
+                                              fallback={
+                                                <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => switchMode('free')}>
+                                                  <InfinityIcon size={18} /> {PLAY_FREE_WHILE_WAITING}
+                                                </button>
+                                              }
+                                            >
+                                              <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={share}>
+                                                <ShareIcon size={18} /> Compartir mi resultado
+                                              </button>
+                                            </Show>
+                                          }
+                                        >
+                                          <button type="button" class="push w-full py-3" data-tone="accent" data-retry ref={clicky()} onClick={retry}>
+                                            <RotateIcon size={18} /> {retryAttemptsCopy(previewAttemptsLeft() ?? game.summary().attemptsLeft)}
+                                          </button>
+                                        </Show>
+                                      }
+                                    />
+            }
+          >
+            <FinishActions
+              slot="secondary"
+                                onShare={shareFree}
+                                onResults={() => setFreeResultsOpen(true)}
+                                primary={
+                                  <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={playFreeAgain}>
+                                    <RotateIcon size={18} /> Jugar de nuevo
+                                  </button>
+                                }
+                              />
+          </Show>
+        }
+        primary={
+          <Show
+            when={mode() === 'free'}
+            fallback={
+              <FinishActions
+                slot="primary"
+                                      onShare={share}
+                                      onResults={() => setResultsOpen(true)}
+                                      emphasizeShare={dailyBestIsThis()}
+                                      sharePrimary={!dailyCanRetry() && !dailyComplete()}
+                                      alt={
+                                        <Show when={!dailyCanRetry()}>
+                                          <button type="button" class="push py-2.5 text-sm" ref={clicky()} onClick={() => switchMode('free')}>
+                                            <InfinityIcon size={16} class="text-accent" /> Modo libre
+                                          </button>
+                                        </Show>
+                                      }
+                                      primary={
+                                        <Show
+                                          when={dailyCanRetry()}
+                                          fallback={
+                                            <Show
+                                              when={!dailyComplete()}
+                                              fallback={
+                                                <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={() => switchMode('free')}>
+                                                  <InfinityIcon size={18} /> {PLAY_FREE_WHILE_WAITING}
+                                                </button>
+                                              }
+                                            >
+                                              <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} onClick={share}>
+                                                <ShareIcon size={18} /> Compartir mi resultado
+                                              </button>
+                                            </Show>
+                                          }
+                                        >
+                                          <button type="button" class="push w-full py-3" data-tone="accent" data-retry ref={clicky()} disabled={retryLocked()} onClick={retry}>
+                                            <RotateIcon size={18} /> {retryAttemptsCopy(previewAttemptsLeft() ?? game.summary().attemptsLeft)}
+                                          </button>
+                                        </Show>
+                                      }
+                                    />
+            }
+          >
+            <FinishActions
+              slot="primary"
+                                onShare={shareFree}
+                                onResults={() => setFreeResultsOpen(true)}
+                                primary={
+                                  <button type="button" class="push w-full py-3" data-tone="accent" ref={clicky()} disabled={retryLocked()} onClick={playFreeAgain}>
+                                    <RotateIcon size={18} /> Jugar de nuevo
+                                  </button>
+                                }
+                              />
+          </Show>
+        }
+      >
+        <Show
+          when={mode() === 'free'}
+          fallback={
+            <ResultStrip
+              {...dailyFinishLines(dailyEaten(), bestToday(), dailyComplete(), dailyComparisons())}
+              eaten={dailyEaten()}
+              goal={POT_SIZE}
+              bestIsThis={bestToday() <= dailyEaten()}
+              complete={dailyComplete()}
+              onPeek={() => setPeek(true)}
+            >
+              <Show when={dailyWaiting()}>
+                <CompactWait
+                  kind={game.summary().countdownKind}
+                  dayOver={game.summary().dayOver}
+                  pwa={pwa}
+                  onEnableNotifications={() => void enableNotifications()}
+                />
+              </Show>
+            </ResultStrip>
+          }
+        >
+          <ResultStrip
+            title="Se llenó la mesa"
+            eaten={freeGame.eaten()}
+            goal={null}
+            note={`${freeGame.state().pieceIndex} platos`}
+            best={
+              freeGame.lastWasNewRecord()
+                ? '¡Nuevo récord!'
+                : (freeGame.best()?.eaten ?? 0) > freeGame.eaten()
+                  ? `Récord: ${freeGame.best()!.eaten}`
+                  : freeGame.eaten() > 0
+                    ? 'Tu récord'
+                    : null
+            }
+            bestIsThis={freeGame.lastWasNewRecord() || (freeGame.best()?.eaten ?? 0) <= freeGame.eaten()}
+            onPeek={() => setPeek(true)}
+          />
+        </Show>
+      </FinishSheet>
       <ShareSheet open={shareOpen()} onOpenChange={setShareOpen} request={shareRequest()} />
       <ToastRegion side="top" align="center">
         {() => (
