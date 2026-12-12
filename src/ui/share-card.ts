@@ -11,6 +11,8 @@ export type ShareCard = {
   /** null in free mode, where the pot has no bottom. */
   goal: number | null;
   board: Board;
+  /** Stamped over the mesa, e.g. "¡Olla vacía!" when a win left it empty. */
+  stamp?: string;
   stats: readonly { label: string; value: string }[];
   host: string;
 };
@@ -65,15 +67,9 @@ export async function renderShareCard(card: ShareCard): Promise<Blob> {
   const mono = 'FiraCode, ui-monospace, monospace';
   const sans = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-  // Background with a soft green glow behind the score.
+  // Flat background, like the game.
   ctx.fillStyle = c.bg;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  const glow = ctx.createRadialGradient(WIDTH / 2, 340, 0, WIDTH / 2, 340, 600);
-  glow.addColorStop(0, `${c.accent}38`);
-  glow.addColorStop(1, `${c.accent}00`);
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
   // Header: logo + badge.
   const pad = 72;
   ctx.textBaseline = 'middle';
@@ -115,10 +111,7 @@ export async function renderShareCard(card: ShareCard): Promise<Blob> {
   ctx.textBaseline = 'alphabetic';
   ctx.font = `600 180px ${mono}`;
   ctx.fillStyle = c.accent;
-  ctx.shadowColor = `${c.accent}66`;
-  ctx.shadowBlur = 40;
   ctx.fillText(score, scoreLeft, 424);
-  ctx.shadowBlur = 0;
   ctx.font = `600 56px ${mono}`;
   ctx.fillStyle = c.muted;
   ctx.fillText(suffix, scoreLeft + scoreWidth + 12, 424);
@@ -162,6 +155,26 @@ export async function renderShareCard(card: ShareCard): Promise<Blob> {
     if (figure === null || figure === undefined) continue;
     const size = cell * SPRITE_SCALE[figure];
     ctx.drawImage(image, figure * FRAME, 0, FRAME, FRAME, x + (cell - size) / 2, cy + (cell - size) / 2, size, size);
+  }
+
+  if (card.stamp) {
+    ctx.save();
+    ctx.translate(WIDTH / 2, boardY + boardSize / 2);
+    ctx.rotate((-6 * Math.PI) / 180);
+    ctx.font = `900 72px ${sans}`;
+    const text = card.stamp.toUpperCase();
+    const stampWidth = ctx.measureText(text).width + 64;
+    roundRect(ctx, -stampWidth / 2, -64, stampWidth, 128, 20);
+    ctx.fillStyle = c.bg;
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = c.accent;
+    ctx.stroke();
+    ctx.fillStyle = c.accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 4);
+    ctx.restore();
   }
 
   // Stat chips.

@@ -25,3 +25,8 @@ export function previewResultsOpen(): boolean {
 export function isPreviewingAttempts(): boolean {
   return previewAttemptsLeft() !== null || previewResultsOpen();
 }
+
+/** DEV-only: `?previewWin` shows a finished daily attempt as an emptied pot, to check the win screens. */
+export function previewWin(): boolean {
+  return import.meta.env.DEV && typeof location !== 'undefined' && new URL(location.href).searchParams.has('previewWin');
+}

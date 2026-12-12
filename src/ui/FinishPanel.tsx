@@ -32,7 +32,7 @@ export function ResultStrip(props: {
   eaten: number;
   /** null in free mode: the pot has no bottom. */
   goal: number | null;
-  note: string;
+  note: string | null;
   /** "Tu mejor hoy: 337" or a highlighted "Tu mejor de hoy" when this attempt is the best. */
   best: string | null;
   bestIsThis?: boolean;
@@ -65,7 +65,7 @@ export function ResultStrip(props: {
             {props.goal === null ? 'juanes' : `/${props.goal}`}
           </span>
         </span>
-        <div class="flex shrink-0 flex-col items-end gap-1.5 text-right">
+        <div class="flex min-w-0 flex-col items-end gap-1.5 text-right">
           <Show when={props.best}>
             {(best) => (
               <span class="result-chip" data-this={props.bestIsThis ? '' : undefined}>
@@ -73,7 +73,7 @@ export function ResultStrip(props: {
               </span>
             )}
           </Show>
-          <span class="text-xs font-semibold text-muted">{props.note}</span>
+          <Show when={props.note}>{(note) => <span class="text-xs font-semibold text-muted">{note()}</span>}</Show>
         </div>
       </div>
       <Show when={props.goal !== null}>
@@ -106,7 +106,7 @@ function waitCopy(now: number, kind: CountdownKind, dayOver: boolean) {
   return {
     tomorrow,
     title: tomorrow ? 'Mañana hay olla nueva' : `Se cocinan ${counted(ATTEMPTS_PER_WINDOW, 'intento')} más`,
-    when: tomorrow ? 'Platos nuevos a las 00:00 (Lima)' : `${at.charAt(0).toUpperCase()}${at.slice(1)} (Lima)`,
+    when: tomorrow ? 'Platos nuevos a las 00:00' : `${at.charAt(0).toUpperCase()}${at.slice(1)}`,
   };
 }
 

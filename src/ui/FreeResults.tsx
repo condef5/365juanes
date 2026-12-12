@@ -51,7 +51,7 @@ export function FreeResults(props: {
             </DialogDescription>
           </header>
 
-          <section class="results-hero">
+          <section class="results-hero" data-centered>
             <Show when={props.isNewRecord && props.previousBest !== null}>
               <span class="rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-accent-ink">
                 Antes: {props.previousBest}

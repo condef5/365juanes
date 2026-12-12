@@ -13,30 +13,26 @@ import { dayLabel, msUntilNextDay } from '../engine/day';
 import { POT_SIZE } from '../engine/game';
 import type { FreeLeaderboardEntry, HallEntry, LeaderboardEntry } from '../leaderboard-types';
 import { clicky } from '../sound';
-import { betterThan, formatCountdown, hallCheer, ollasVaciadas, pluralize } from './format';
+import { betterThan, formatCountdown, pluralize } from './format';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlameIcon, InfinityIcon, PotIcon, RotateIcon, TrophyIcon } from './icons';
 import { type History, statsFrom } from '../storage';
 import { NameForm } from './NameForm';
 import { PlayerChip, type PlayerIntent } from './Player';
 
+/** One line of every ranking tab: medal or place, name and city, and the tab's own numbers. */
 function Row(props: { rank: number; you: boolean; name: string; city: string | null; children: JSX.Element }) {
   return (
-    <li
-      class={[
-        'grid grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-md px-2 py-1.5',
-        props.you ? 'bg-accent/15 ring-1 ring-accent' : 'bg-surface',
-      ]}
-    >
-      <Show when={props.rank <= 3} fallback={<span class="text-center font-mono text-muted tabular-nums">{props.rank}</span>}>
+    <li class="rank-row" data-you={props.you ? '' : undefined}>
+      <Show when={props.rank <= 3} fallback={<span class="rank-place">{props.rank}</span>}>
         <span class="medal" data-rank={props.rank}>
           {props.rank}
         </span>
       </Show>
       <span class="min-w-0">
-        <span class="block truncate">
-          {props.name}
+        <span class="flex items-center gap-1.5">
+          <span class="truncate font-semibold">{props.name}</span>
           <Show when={props.you}>
-            <span class="sr-only"> (tú)</span>
+            <span class="rank-you">tú</span>
           </Show>
         </span>
         <Show when={props.city}>{(city) => <span class="block truncate text-xs text-muted">{city()}</span>}</Show>
@@ -69,7 +65,7 @@ function PinnedBelow(props: { children: JSX.Element }) {
       <p class="py-1 text-center text-xs text-muted" aria-hidden="true">
         ···
       </p>
-      <ol>{props.children}</ol>
+      <ol class="rank-list">{props.children}</ol>
     </div>
   );
 }
@@ -143,7 +139,7 @@ function DayRanking(props: { today: number; day: number; onDayChange: (day: numb
               </p>
             }
           >
-            <ol class="flex flex-col gap-1">
+            <ol class="rank-list">
               <For each={ranking().top} keyed={false}>
                 {(entry) => <RankingRow entry={entry()} />}
               </For>
@@ -260,7 +256,7 @@ function FreeRanking(props: { playerId: string; playerName: string; onPlayFree?:
               </div>
             }
           >
-            <ol class="flex flex-col gap-1">
+            <ol class="rank-list">
               <For each={ranking().top} keyed={false}>
                 {(entry) => <FreeRankingRow entry={entry()} />}
               </For>
@@ -280,47 +276,25 @@ function FreeRanking(props: { playerId: string; playerName: string; onPlayFree?:
 }
 
 function HallRow(props: { entry: HallEntry }) {
-  const place = props.entry.rank <= 3 ? props.entry.rank : undefined;
   return (
-    <li
-      class={[
-        'hall-row grid grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-md px-2 py-1.5',
-        props.entry.you || place ? '' : 'bg-surface',
-      ]}
-      data-place={place}
-      data-you={props.entry.you ? 'true' : undefined}
-    >
-      <Show when={props.entry.rank <= 3} fallback={<span class="text-center font-mono text-muted tabular-nums">{props.entry.rank}</span>}>
-        <span class="medal" data-rank={props.entry.rank}>
-          {props.entry.rank}
+    <Row rank={props.entry.rank} you={props.entry.you} name={props.entry.name} city={props.entry.city}>
+      <span class="flex flex-col items-end">
+        <span class="flex items-baseline gap-1 whitespace-nowrap">
+          <span class="font-mono font-semibold tabular-nums">{props.entry.times}</span>
+          <span class="text-xs text-muted">{pluralize(props.entry.times, 'olla', 'ollas')}</span>
         </span>
-      </Show>
-      <span class="min-w-0">
-        <span class="block truncate">
-          {props.entry.name}
-          <Show when={props.entry.you}>
-            <span class="sr-only"> (tú)</span>
-          </Show>
-        </span>
-        <Show when={props.entry.city}>{(city) => <span class="block truncate text-xs text-muted">{city()}</span>}</Show>
+        <span class="text-xs whitespace-nowrap text-muted">desde el {dayLabel(props.entry.firstDay)}</span>
       </span>
-      <span class="flex flex-col items-end leading-tight">
-        <span class="font-mono font-semibold tabular-nums whitespace-nowrap">{ollasVaciadas(props.entry.times)}</span>
-        <span class="text-xs text-muted whitespace-nowrap">primera el {dayLabel(props.entry.firstDay)}</span>
-      </span>
-    </li>
+    </Row>
   );
 }
 
-function HallInvite(props: { inHall: boolean; times: number; onPlay?: () => void }) {
+// Dashed: the player is not in the salón yet. Once in, their row already says so.
+function HallInvite(props: { onPlay?: () => void }) {
   return (
-    <div class="hall-invite" data-in={props.inHall ? '' : undefined}>
-      <p>
-        {props.inHall
-          ? hallCheer(props.times)
-          : 'Tu nombre aún no está aquí. Cómete los 365 en un intento y entra al salón.'}
-      </p>
-      <Show when={!props.inHall && props.onPlay}>
+    <div class="hall-invite">
+      <p>Tu nombre aún no está aquí. Cómete los {POT_SIZE} en un intento y entra al salón.</p>
+      <Show when={props.onPlay}>
         <button type="button" class="push px-3 py-1.5 text-sm" data-tone="gold" ref={clicky()} onClick={() => props.onPlay?.()}>
           ¡Intentar ahora!
         </button>
@@ -335,16 +309,10 @@ function HallOfFame(props: { playerId: string; onPlay?: () => void }) {
   return (
     <div class="flex flex-col gap-3">
       <div class="hall-header">
-        <div class="hall-trophy" aria-hidden="true">
-          <TrophyIcon size={28} />
-          <span class="hall-sparkle" />
-          <span class="hall-sparkle" />
-          <span class="hall-sparkle" />
-        </div>
-        <p class="hall-title">Salón de la fama</p>
-        <p class="hall-subtitle">
-          Los únicos que se comieron los {POT_SIZE} juanes en una sola partida. La hazaña más difícil del juego.
+        <p class="hall-title">
+          <TrophyIcon size={18} class="text-gold" /> Salón de la fama
         </p>
+        <p class="hall-subtitle">Quienes se comieron los {POT_SIZE} juanes en una sola partida.</p>
       </div>
       <Errored fallback={<p class="py-6 text-center text-muted">No se pudo cargar.</p>}>
         <Loading fallback={<p class="py-6 text-center text-muted">Cargando…</p>}>
@@ -353,7 +321,7 @@ function HallOfFame(props: { playerId: string; onPlay?: () => void }) {
             fallback={
               <div class="hall-empty flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-6 text-center">
                 <PotIcon size={32} class="text-gold" />
-                <p class="hall-empty-title font-semibold">Nadie ha vaciado la olla todavía.</p>
+                <p class="font-semibold">Nadie ha vaciado la olla todavía.</p>
                 <p class="text-sm text-muted">¿Serás el primero?</p>
                 <Show when={props.onPlay}>
                   <button type="button" class="push px-3 py-1.5 text-sm" data-tone="gold" ref={clicky()} onClick={() => props.onPlay?.()}>
@@ -363,7 +331,7 @@ function HallOfFame(props: { playerId: string; onPlay?: () => void }) {
               </div>
             }
           >
-            <ol class="flex flex-col gap-1.5">
+            <ol class="rank-list">
               <For each={hall().top} keyed={false}>
                 {(entry) => <HallRow entry={entry()} />}
               </For>
@@ -375,7 +343,9 @@ function HallOfFame(props: { playerId: string; onPlay?: () => void }) {
                 </PinnedBelow>
               )}
             </Show>
-            <HallInvite inHall={!!yours()} times={yours()?.times ?? 0} onPlay={props.onPlay} />
+            <Show when={!yours()}>
+              <HallInvite onPlay={props.onPlay} />
+            </Show>
           </Show>
         </Loading>
       </Errored>

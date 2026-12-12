@@ -32,16 +32,6 @@ export function betterThan(standing: { total: number; below: number }): number |
   return standing.total > 1 ? Math.round((100 * standing.below) / (standing.total - 1)) : null;
 }
 
-/** "1 olla vaciada" / "3 ollas vaciadas" */
-export function ollasVaciadas(times: number): string {
-  return counted(times, 'olla vaciada', 'ollas vaciadas');
-}
-
-/** "¡Estás en el salón! Vas 1 olla." / "… Vas 3 ollas." */
-export function hallCheer(times: number): string {
-  return `¡Estás en el salón! Vas ${counted(times, 'olla')}.`;
-}
-
 export type WindowCountdownParts = {
   hours: string;
   minutes: string;
@@ -118,7 +108,7 @@ export const PLAY_FREE_WHILE_WAITING = 'Jugar libre mientras esperas';
 
 /** Result strip under the mesa when a daily attempt ends. */
 export function dailyFinishLines(eatenNow: number, bestToday: number, complete: boolean, pot = POT_SIZE) {
-  if (complete) return { title: '¡Olla vacía!', note: `Te comiste los ${pot} juanes.`, best: null as string | null };
+  if (complete) return { title: 'Todos los juanes', note: null as string | null, best: 'Salón de la fama' as string | null };
   const missing = Math.max(0, pot - eatenNow);
   return {
     title: 'Se llenó la mesa',

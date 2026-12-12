@@ -43,7 +43,7 @@ import { attemptHintCopy, chiliHintCopy, comboHintCopy, rotateHintCopy, shouldSh
 import { Tutorial, type TutorialMode } from './Tutorial';
 import { ShareSheet, type ShareRequest } from './ShareSheet';
 import { dailyFinishLines, PLAY_FREE_WHILE_WAITING, retryAttemptsCopy } from './format';
-import { isPreviewingAttempts, previewAttemptsLeft, previewResultsOpen } from './preview';
+import { isPreviewingAttempts, previewAttemptsLeft, previewResultsOpen, previewWin } from './preview';
 import { Player, type PlayerIntent } from './Player';
 
 // Behind import.meta.env.DEV, so production builds drop the dev panel and its code entirely.
@@ -96,9 +96,11 @@ export function App() {
   const pendingTransfer = normalizeCode(new URL(location.href).searchParams.get('transfer') ?? '');
 
   const [history, setHistory] = createSignal(storage.history());
+  const dailyEaten = () => (previewWin() ? POT_SIZE : game.eaten());
   const bestToday = () =>
     Math.max(game.eaten(), history()[day]?.eaten ?? 0, game.summary().best ? eaten(game.summary().best!) : 0);
   const dailyComplete = () =>
+    previewWin() ||
     game.state().status === 'complete' || (game.summary().reservedOver && history()[day]?.status === 'complete');
   const [playerName, setPlayerName] = createSignal(storage.playerName());
   const [tutorialMode, setTutorialMode] = createSignal<TutorialMode>('intro');
@@ -345,7 +347,9 @@ export function App() {
     const remaining = game.summary().attemptsLeft;
     const lastWindow = game.summary().lastWindow;
     teachHint('attempt', attemptHintCopy(remaining, game.state().status === 'complete', lastWindow));
-    setTimeout(() => setResultsOpen(true), 700);
+    // The card over the mesa already shows the result; the modal only opens on its own to ask
+    // for a name (needed for the ranking), and after the win celebration has played.
+    if (!playerName()) setTimeout(() => setResultsOpen(true), game.state().status === 'complete' ? 2600 : 1200);
     if (playerName()) {
       submitPending(playerName()).catch(warnUnsaved);
     }
@@ -364,7 +368,7 @@ export function App() {
         });
       }
     }
-    setTimeout(() => setFreeResultsOpen(true), 700);
+    if (!playerName()) setTimeout(() => setFreeResultsOpen(true), 1200);
     if (playerName() && !hasGrant) {
       submitFreePending(playerName()).catch(warnUnsaved);
     }
@@ -419,6 +423,7 @@ export function App() {
         eaten: ate,
         goal: POT_SIZE,
         board: best.board,
+        stamp: complete ? '¡Olla vacía!' : undefined,
         stats: [
           { label: 'Combo máx', value: `x${best.bestCombo}` },
           { label: 'Charapitas', value: String(chilisUsed(best)) },
@@ -629,8 +634,15 @@ export function App() {
             class="stage"
             data-finished={activeGame().finished() ? '' : undefined}
             data-peek={peek() ? '' : undefined}
+            data-complete={mode() === 'daily' && dailyComplete() ? '' : undefined}
           >
             <Board game={activeGame()} />
+            <Show when={mode() === 'daily' && activeGame().finished() && dailyComplete()}>
+              <div class="win-stamp" aria-hidden="true">
+                <span>¡Olla vacía!</span>
+                <span class="win-stamp-count">{POT_SIZE}/{POT_SIZE}</span>
+              </div>
+            </Show>
             <Show when={activeGame().finished()}>
               <div class="finish-overlay" inert={peek()}>
                 <Show
@@ -638,10 +650,10 @@ export function App() {
                   fallback={
                     <>
                       <ResultStrip
-                        {...dailyFinishLines(game.eaten(), bestToday(), dailyComplete())}
-                        eaten={game.eaten()}
+                        {...dailyFinishLines(dailyEaten(), bestToday(), dailyComplete())}
+                        eaten={dailyEaten()}
                         goal={POT_SIZE}
-                        bestIsThis={bestToday() <= game.eaten()}
+                        bestIsThis={bestToday() <= dailyEaten()}
                         complete={dailyComplete()}
                         onPeek={() => setPeek(true)}
                       >
@@ -782,7 +794,6 @@ export function App() {
           summary={game.summary()}
           result={history()[day]}
           history={history()}
-          playerId={playerId()}
           playerName={playerName()}
           onSaveName={saveName}
           onOpenPlayer={openPlayer}
@@ -792,12 +803,10 @@ export function App() {
             setResultsOpen(false);
             openRanking('today');
           }}
-          onPlayFree={() => {
+          onShowHall={() => {
             setResultsOpen(false);
-            switchMode('free');
+            openRanking('hall');
           }}
-          pwa={pwa}
-          onEnableNotifications={() => void enableNotifications()}
         />
       </Show>
       <Show when={mode() === 'free' && freeGame.finished()}>

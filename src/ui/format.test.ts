@@ -3,7 +3,6 @@ import {
   attemptsLeftText,
   counted,
   formatWindowCountdown,
-  hallCheer,
   HINT_NEXT_WINDOW_WHEN_ONE,
   intentosLabel,
   compactWaitCopy,
@@ -14,22 +13,11 @@ import {
   nextAttemptsCopy,
   nextAttemptsLabel,
   nextAttemptsWaiting,
-  ollasVaciadas,
   pluralize,
   retryAttemptsCopy,
   showNextWindowHint,
   windowCountdownParts,
 } from './format';
-
-test('ollasVaciadas uses the singular and the plural', () => {
-  expect(ollasVaciadas(1)).toBe('1 olla vaciada');
-  expect(ollasVaciadas(2)).toBe('2 ollas vaciadas');
-});
-
-test('hallCheer uses the singular and the plural', () => {
-  expect(hallCheer(1)).toBe('¡Estás en el salón! Vas 1 olla.');
-  expect(hallCheer(3)).toBe('¡Estás en el salón! Vas 3 ollas.');
-});
 
 test('windowCountdownParts always pads hours, minutes and seconds', () => {
   expect(windowCountdownParts(3 * 3_600_000 + 12 * 60_000 + 5_000)).toEqual({
@@ -96,9 +84,9 @@ test('dailyFinishLines names the missing juanes and today\'s best', () => {
   expect(dailyFinishLines(364, 364, false).note).toBe('Te faltó 1 juane.');
   expect(dailyFinishLines(200, 280, false)).toMatchObject({ note: 'Te faltaron 165.', best: 'Tu mejor hoy: 280' });
   expect(dailyFinishLines(365, 365, true)).toEqual({
-    title: '¡Olla vacía!',
-    note: 'Te comiste los 365 juanes.',
-    best: null,
+    title: 'Todos los juanes',
+    note: null,
+    best: 'Salón de la fama',
   });
   expect(PLAY_FREE_WHILE_WAITING).toBe('Jugar libre mientras esperas');
 });
