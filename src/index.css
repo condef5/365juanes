@@ -1427,7 +1427,13 @@ body {
   justify-content: center;
 }
 
-/* Catches every tap meant for the mesa, header or tabs behind the sheet. */
+/* The header and the Diario/Libre tabs stay usable over the result sheet's backdrop. */
+.above-finish {
+  position: relative;
+  z-index: 41;
+}
+
+/* Catches every tap meant for the mesa behind the sheet (the header and tabs sit above it). */
 .finish-backdrop {
   position: absolute;
   inset: 0;
@@ -1442,7 +1448,8 @@ body {
   flex-direction: column;
   gap: 0.6rem;
   width: min(100%, 36rem);
-  max-height: calc(100dvh - 1.5rem - var(--safe-top));
+  /* Never taller than the room under the header and the Diario/Libre tabs. */
+  max-height: calc(100dvh - 6rem - var(--safe-top));
   padding: 0.9rem 0.75rem calc(0.9rem + var(--safe-bottom));
   border-radius: 20px 20px 0 0;
   background: var(--color-bg);

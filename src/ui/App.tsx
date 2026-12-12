@@ -569,7 +569,7 @@ export function App() {
   return (
     <>
     <main class="app-shell mx-auto flex h-dvh max-w-xl flex-col items-center gap-1.5">
-      <header class="flex h-10 w-full items-center justify-between gap-1.5">
+      <header class="above-finish flex h-10 w-full items-center justify-between gap-1.5">
         <div class="flex shrink-0 gap-2">
           <button
             type="button"
@@ -633,7 +633,7 @@ export function App() {
 
       <nav
         aria-label="Modo de juego"
-        class="grid w-full grid-cols-2 gap-1 rounded-lg bg-surface p-1"
+        class="above-finish grid w-full grid-cols-2 gap-1 rounded-lg bg-surface p-1"
       >
         <button
           type="button"

@@ -71,7 +71,6 @@ export function FinishSheet(props: {
         <div
           class="finish-sheet"
           role="dialog"
-          aria-modal={props.collapsed ? undefined : "true"}
           aria-label={props.label}
           tabindex="-1"
           ref={listen}
