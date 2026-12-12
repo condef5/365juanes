@@ -116,16 +116,14 @@ export function intentosSubline(left: number, wait?: { ms: number; kind: Countdo
 
 export const PLAY_FREE_WHILE_WAITING = 'Jugar libre mientras esperas';
 
-/** Board overlay (and tests) for a finished daily attempt. */
+/** Result strip under the mesa when a daily attempt ends. */
 export function dailyFinishLines(eatenNow: number, bestToday: number, complete: boolean, pot = POT_SIZE) {
-  if (complete) return { headline: `¡Te comiste los ${pot} juanes!`, detail: null as string | null, best: null as string | null };
+  if (complete) return { title: '¡Olla vacía!', note: `Te comiste los ${pot} juanes.`, best: null as string | null };
   const missing = Math.max(0, pot - eatenNow);
-  const missingText =
-    missing === 1 ? 'Te faltó 1 juane para vaciar la olla' : `Te faltaron ${missing} juanes para vaciar la olla`;
   return {
-    headline: `Se llenó la mesa. Comiste ${eatenNow} juanes.`,
-    detail: `${missingText}.`,
-    best: `Tu mejor hoy: ${bestToday}.`,
+    title: 'Se llenó la mesa',
+    note: missing === 1 ? 'Te faltó 1 juane.' : `Te faltaron ${missing}.`,
+    best: bestToday > eatenNow ? `Tu mejor hoy: ${bestToday}` : eatenNow > 0 ? 'Tu mejor de hoy' : null,
   };
 }
 

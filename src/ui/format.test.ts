@@ -89,18 +89,15 @@ test('compactWaitCopy drops seconds so it fits the INTENTOS card', () => {
 
 test('dailyFinishLines names the missing juanes and today\'s best', () => {
   expect(dailyFinishLines(235, 235, false)).toEqual({
-    headline: 'Se llenó la mesa. Comiste 235 juanes.',
-    detail: 'Te faltaron 130 juanes para vaciar la olla.',
-    best: 'Tu mejor hoy: 235.',
+    title: 'Se llenó la mesa',
+    note: 'Te faltaron 130.',
+    best: 'Tu mejor de hoy',
   });
-  expect(dailyFinishLines(364, 364, false).detail).toBe('Te faltó 1 juane para vaciar la olla.');
-  expect(dailyFinishLines(200, 280, false)).toMatchObject({
-    detail: 'Te faltaron 165 juanes para vaciar la olla.',
-    best: 'Tu mejor hoy: 280.',
-  });
+  expect(dailyFinishLines(364, 364, false).note).toBe('Te faltó 1 juane.');
+  expect(dailyFinishLines(200, 280, false)).toMatchObject({ note: 'Te faltaron 165.', best: 'Tu mejor hoy: 280' });
   expect(dailyFinishLines(365, 365, true)).toEqual({
-    headline: '¡Te comiste los 365 juanes!',
-    detail: null,
+    title: '¡Olla vacía!',
+    note: 'Te comiste los 365 juanes.',
     best: null,
   });
   expect(PLAY_FREE_WHILE_WAITING).toBe('Jugar libre mientras esperas');

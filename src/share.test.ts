@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { initialState, POT_SIZE } from './engine/game';
-import { potBar, shareFreeText, shareText } from './share';
+import { boardMosaic, potBar, shareFreeText, shareText } from './share';
 
 test('fills one bar cell per tenth of the pot eaten', () => {
   expect(potBar(0)).toBe('⬛'.repeat(10));
@@ -17,7 +17,15 @@ test('summarizes the best attempt with juanes eaten, combo, chilis and attempts 
     turns: [{ kind: 'chili' as const, cells: [], boardBeforeClear: [], cleared: [] }],
   };
   expect(shareText(4, best, 2, 'https://365.test')).toBe(
-    ['365 juanes #4 · 🫔 120/365', `🟩🟩🟩${'⬛'.repeat(7)}`, '🔥 combo x5 · 🌶️ x1 · intentos 2/6', '', 'https://365.test'].join('\n'),
+    [
+      '365 juanes #4 · 🫔 120/365',
+      `🟩🟩🟩${'⬛'.repeat(7)}`,
+      '🔥 combo x5 · 🌶️ x1 · intentos 2/6',
+      '',
+      boardMosaic(best.board),
+      '',
+      '¿Me ganas? https://365.test',
+    ].join('\n'),
   );
 });
 
@@ -40,7 +48,17 @@ test('formats free mode share text without combos or 365 cap', () => {
       '🫔 420 juanes comidos · récord 500',
       '180 platos · 🌶️ x1 · sin combos',
       '',
-      'https://365.test/?mode=free',
+      boardMosaic(run.board),
+      '',
+      '¿Me ganas? https://365.test/?mode=free',
     ].join('\n'),
   );
+});
+
+test('draws the final mesa as a 6x6 emoji grid with one emoji per dish', () => {
+  const board = Array.from({ length: 36 }, (_, i) => (i < 4 ? (i as 0 | 1 | 2 | 3) : null));
+  const rows = boardMosaic(board).split('\n');
+  expect(rows).toHaveLength(6);
+  expect(rows[0]).toBe('🐟🍲🫔🧆⬛⬛');
+  expect(rows[5]).toBe('⬛'.repeat(6));
 });

@@ -85,7 +85,7 @@ export function Player(props: {
             <Show when={!props.playerName && !showRedeem()}>
               <button
                 type="button"
-                class="text-sm font-semibold text-accent"
+                class="link text-sm font-semibold text-accent"
                 onClick={() => setRedeemOverride(true)}
               >
                 Ya tengo un nombre
@@ -149,7 +149,7 @@ function ConfirmBody(props: { code: string; onConfirm: () => Promise<void>; onCa
       <Button class="push w-full py-2" data-tone="accent" disabled={saving()} ref={clicky()} onClick={() => void confirm()}>
         Sí, continuar
       </Button>
-      <button type="button" class="text-sm font-semibold text-muted" onClick={() => props.onCancel()}>
+      <button type="button" class="link text-sm font-semibold text-muted" onClick={() => props.onCancel()}>
         Ahora no
       </button>
     </div>
@@ -221,7 +221,7 @@ function AppAndAlerts(props: {
               </span>
               <button
                 type="button"
-                class="text-xs font-semibold text-muted hover:text-ink"
+                class="link text-xs font-semibold text-muted hover:text-ink"
                 disabled={props.pwa.busy()}
                 onClick={() => props.onDisable()}
               >

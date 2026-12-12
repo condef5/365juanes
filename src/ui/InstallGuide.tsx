@@ -109,7 +109,7 @@ export function InstallGuide(props: {
                 </p>
                 <button
                   type="button"
-                  class="self-start font-semibold text-accent"
+                  class="link self-start font-semibold text-accent"
                   onClick={() => {
                     props.onOpenChange(false);
                     props.onOpenPlayer();
@@ -137,7 +137,8 @@ export function InstallGuide(props: {
  * Contextual push opt-in shown when the player runs out of daily attempts.
  * Always pairs color with icon/border shape so state reads clearly.
  */
-export function NotifyPrompt(props: { pwa: PwaController; onEnable: () => void }) {
+/** `compact`: a round bell next to the wait clock instead of a full-width button. */
+export function NotifyPrompt(props: { pwa: PwaController; onEnable: () => void; compact?: boolean }) {
   const visible = () => {
     if (props.pwa.needsIosInstall()) return true;
     if (!props.pwa.pushSupported()) return false;
@@ -146,33 +147,70 @@ export function NotifyPrompt(props: { pwa: PwaController; onEnable: () => void }
 
   return (
     <Show when={visible()}>
+      <Show when={props.compact} fallback={<NotifyButton {...props} />}>
+        <Show
+          when={!props.pwa.subscribed()}
+          fallback={
+            <span class="notify-badge" data-on title="Avisos activos" aria-label="Avisos activos">
+              <CheckIcon size={16} />
+            </span>
+          }
+        >
+          <Show
+            when={props.pwa.permission() !== 'denied' || props.pwa.needsIosInstall()}
+            fallback={
+              <span class="notify-badge" title="Avisos bloqueados en tu navegador" aria-label="Avisos bloqueados en tu navegador">
+                <BellOffIcon size={16} />
+              </span>
+            }
+          >
+            <button
+              type="button"
+              class="push shrink-0"
+              data-shape="round"
+              disabled={props.pwa.busy()}
+              aria-label={props.pwa.needsIosInstall() ? 'Instalar para recibir avisos' : 'Avísame con más intentos'}
+              title={props.pwa.needsIosInstall() ? 'Instalar para recibir avisos' : 'Avísame con más intentos'}
+              ref={clicky()}
+              onClick={() => props.onEnable()}
+            >
+              <BellIcon size={16} class="text-accent" />
+            </button>
+          </Show>
+        </Show>
+      </Show>
+    </Show>
+  );
+}
+
+function NotifyButton(props: { pwa: PwaController; onEnable: () => void }) {
+  return (
+    <Show
+      when={!props.pwa.subscribed()}
+      fallback={
+        <p class="flex items-center justify-center gap-1.5 rounded-xl bg-accent/15 px-3 py-2 text-center text-xs font-semibold text-accent ring-1 ring-accent">
+          <CheckIcon size={14} /> Avisos activos
+        </p>
+      }
+    >
       <Show
-        when={!props.pwa.subscribed()}
+        when={props.pwa.permission() !== 'denied' || props.pwa.needsIosInstall()}
         fallback={
-          <p class="flex items-center justify-center gap-1.5 rounded-xl bg-accent/15 px-3 py-2 text-center text-xs font-semibold text-accent ring-1 ring-accent">
-            <CheckIcon size={14} /> Avisos activos
+          <p class="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-line px-3 py-2 text-center text-xs text-muted">
+            <BellOffIcon size={14} /> Avisos bloqueados en tu navegador
           </p>
         }
       >
-        <Show
-          when={props.pwa.permission() !== 'denied' || props.pwa.needsIosInstall()}
-          fallback={
-            <p class="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-line px-3 py-2 text-center text-xs text-muted">
-              <BellOffIcon size={14} /> Avisos bloqueados en tu navegador
-            </p>
-          }
+        <button
+          type="button"
+          class="push w-full py-2.5 text-sm"
+          disabled={props.pwa.busy()}
+          ref={clicky()}
+          onClick={() => props.onEnable()}
         >
-          <button
-            type="button"
-            class="push w-full py-2.5 text-sm"
-            disabled={props.pwa.busy()}
-            ref={clicky()}
-            onClick={() => props.onEnable()}
-          >
-            <BellIcon size={16} class="text-accent" />
-            {props.pwa.needsIosInstall() ? 'Instalar para recibir avisos' : 'Avísame con más intentos'}
-          </button>
-        </Show>
+          <BellIcon size={16} class="text-accent" />
+          {props.pwa.needsIosInstall() ? 'Instalar para recibir avisos' : 'Avísame con más intentos'}
+        </button>
       </Show>
     </Show>
   );

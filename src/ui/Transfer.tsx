@@ -111,7 +111,7 @@ export function DeviceTransfer(props: { playerId: string; onCopied?: (kind: 'cod
             </div>
             <button
               type="button"
-              class="text-center text-xs font-semibold text-accent"
+              class="link text-center text-xs font-semibold text-accent"
               disabled={busy()}
               onClick={() => void create(true)}
             >
@@ -178,7 +178,7 @@ export function RedeemForm(props: { onRedeemed: (result: TransferRedeem) => Prom
         </FieldDescription>
       </Field>
       <Show when={props.onCancel}>
-        <button type="button" class="text-xs font-semibold text-muted" onClick={() => props.onCancel?.()}>
+        <button type="button" class="link text-xs font-semibold text-muted" onClick={() => props.onCancel?.()}>
           Cancelar
         </button>
       </Show>

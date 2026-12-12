@@ -46,7 +46,7 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
           <span class="min-w-0 truncate text-muted">
             Juegas como <b class="text-ink">{props.name}</b>
           </span>
-          <button type="button" class="shrink-0 font-semibold text-accent" onClick={() => setEditing(true)}>
+          <button type="button" class="link shrink-0 font-semibold text-accent" onClick={() => setEditing(true)}>
             Cambiar
           </button>
         </div>
@@ -76,7 +76,7 @@ export function NameForm(props: { name: string; hint: string; onSave: (name: str
         </Field>
       </form>
       <Show when={props.onEnterCode && taken()}>
-        <button type="button" class="text-sm font-semibold text-accent" onClick={() => props.onEnterCode?.()}>
+        <button type="button" class="link text-sm font-semibold text-accent" onClick={() => props.onEnterCode?.()}>
           ¿Es tuyo? Ingresa tu código
         </button>
       </Show>

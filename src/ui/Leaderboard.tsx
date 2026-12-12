@@ -499,7 +499,7 @@ export function Leaderboard(props: {
                 />
                 <button
                   type="button"
-                  class="self-start text-xs font-semibold text-accent"
+                  class="link self-start text-xs font-semibold text-accent"
                   onClick={() => props.onOpenPlayer('redeem')}
                 >
                   ¿Juegas en otro dispositivo?

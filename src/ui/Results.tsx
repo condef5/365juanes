@@ -18,7 +18,7 @@ import type { DayResult, History } from '../storage';
 import { CloseIcon, InfinityIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
 import { attemptsLeftText, formatCountdown, nextAttemptsWaiting, PLAY_FREE_WHILE_WAITING, retryAttemptsCopy } from './format';
 import { previewAttemptsLeft } from './preview';
-import { AttemptsCountdown } from './Hud';
+import { useCountUp, WaitCard } from './FinishPanel';
 import { NotifyPrompt } from './InstallGuide';
 import { StatsGrid } from './Leaderboard';
 import { NameForm } from './NameForm';
@@ -59,6 +59,7 @@ export function Results(props: {
   const latest = createMemo(() => props.summary.finished.at(-1) ?? props.summary.current);
   const hero = createMemo(() => (props.summary.dayOver ? (props.summary.best ?? latest()) : latest()));
   const heroEaten = createMemo(() => (props.summary.reservedOver ? (props.result?.eaten ?? 0) : eaten(hero())));
+  const shownEaten = useCountUp(heroEaten);
   const isNewBest = createMemo(
     () => props.summary.finished.length > 1 && !props.summary.dayOver && props.summary.best === latest(),
   );
@@ -107,7 +108,7 @@ export function Results(props: {
             <p class="text-xs font-medium uppercase tracking-wide text-muted">
               365 juanes #{props.day}
             </p>
-            <DialogTitle class="text-2xl font-semibold leading-tight">
+            <DialogTitle class="text-2xl font-extrabold leading-tight">
               {hero().status === 'complete'
                 ? '¡Olla vacía!'
                 : props.summary.dayOver
@@ -119,11 +120,13 @@ export function Results(props: {
                 ? attemptsLeftText(left())
                 : props.summary.dayOver
                   ? 'Vuelve mañana por otra olla.'
-                  : nextAttemptsWaiting(props.summary.countdownKind)}
+                  : props.summary.countdownKind === 'full'
+                    ? nextAttemptsWaiting('full')
+                    : 'Usaste los intentos de este turno.'}
             </DialogDescription>
           </header>
 
-          <section class="flex flex-col items-center gap-3 rounded-2xl bg-surface px-5 py-5">
+          <section class="results-hero" data-complete={hero().status === 'complete' ? '' : undefined}>
             <Show
               when={isNewRecord()}
               fallback={
@@ -139,7 +142,7 @@ export function Results(props: {
               </span>
             </Show>
             <div class="flex items-baseline gap-1.5">
-              <span class="font-mono text-6xl font-semibold leading-none text-accent tabular-nums">{heroEaten()}</span>
+              <span class="results-score font-mono text-6xl font-semibold leading-none text-accent tabular-nums">{shownEaten()}</span>
               <span class="font-mono text-lg text-muted">/{POT_SIZE}</span>
             </div>
             <span class="text-sm text-muted">juanes comidos</span>
@@ -177,10 +180,12 @@ export function Results(props: {
                     </Button>
                   </Show>
                   <Show when={attemptsOver() && !props.summary.dayOver}>
-                    <AttemptsCountdown kind={props.summary.countdownKind} reloadWhen capitalize class="py-1" />
-                  </Show>
-                  <Show when={attemptsOver() && props.pwa && props.onEnableNotifications}>
-                    <NotifyPrompt pwa={props.pwa!} onEnable={() => props.onEnableNotifications?.()} />
+                    <WaitCard
+                      kind={props.summary.countdownKind}
+                      dayOver={false}
+                      pwa={props.pwa}
+                      onEnableNotifications={props.onEnableNotifications}
+                    />
                   </Show>
                   <Show when={attemptsOver() && props.onPlayFree}>
                     <Button class="push w-full py-2.5 text-sm" data-tone="accent" ref={clicky()} onClick={() => props.onPlayFree?.()}>
@@ -188,7 +193,7 @@ export function Results(props: {
                     </Button>
                   </Show>
                   <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>
-                    <ShareIcon size={16} /> Compartir
+                    <ShareIcon size={16} class="text-accent" /> Compartir mi mesa
                   </Button>
                 </div>
               </>
@@ -250,7 +255,7 @@ export function Results(props: {
                       />
                       <button
                         type="button"
-                        class="self-start text-sm font-semibold text-accent"
+                        class="link self-start text-sm font-semibold text-accent"
                         onClick={() => props.onOpenPlayer('redeem')}
                       >
                         ¿Juegas en otro dispositivo?

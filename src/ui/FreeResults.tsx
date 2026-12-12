@@ -12,6 +12,7 @@ import { clicky } from '../sound';
 import type { FreeBest } from '../storage';
 import { pluralize } from './format';
 import { CloseIcon, RotateIcon, ShareIcon, TrophyIcon } from './icons';
+import { useCountUp } from './FinishPanel';
 import { NameForm } from './NameForm';
 import { PlayerChip, type PlayerIntent } from './Player';
 
@@ -34,6 +35,7 @@ export function FreeResults(props: {
   onShare: () => void;
   onShowRanking: () => void;
 }) {
+  const shownEaten = useCountUp(() => props.eaten);
   return (
     <Dialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
       <DialogBackdrop />
@@ -41,20 +43,22 @@ export function FreeResults(props: {
         <div class="flex flex-col gap-5">
           <header class="flex flex-col items-center gap-1 px-10 pt-1 text-center">
             <p class="text-xs font-medium uppercase tracking-wide text-muted">365 juanes · Modo libre</p>
-            <DialogTitle class="text-2xl font-semibold leading-tight">Se llenó la mesa</DialogTitle>
+            <DialogTitle class="text-2xl font-extrabold leading-tight">
+              {props.isNewRecord ? '¡Nuevo récord!' : 'Se llenó la mesa'}
+            </DialogTitle>
             <DialogDescription class="text-sm text-muted">
               Sin límite de intentos · sin combos
             </DialogDescription>
           </header>
 
-          <section class="flex flex-col items-center gap-2 rounded-2xl bg-surface px-5 py-5">
-            <Show when={props.isNewRecord}>
+          <section class="results-hero">
+            <Show when={props.isNewRecord && props.previousBest !== null}>
               <span class="rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-accent-ink">
-                {props.previousBest !== null ? `¡Nuevo récord! Antes: ${props.previousBest}` : '¡Nuevo récord!'}
+                Antes: {props.previousBest}
               </span>
             </Show>
             <span class="font-mono text-6xl font-semibold leading-none text-accent tabular-nums">
-              {props.eaten}
+              {shownEaten()}
             </span>
             <span class="text-sm text-muted">juanes comidos</span>
             <span class="font-mono text-xs text-muted tabular-nums">
@@ -85,7 +89,7 @@ export function FreeResults(props: {
                       />
                       <button
                         type="button"
-                        class="self-start text-sm font-semibold text-accent"
+                        class="link self-start text-sm font-semibold text-accent"
                         onClick={() => props.onOpenPlayer('redeem')}
                       >
                         ¿Juegas en otro dispositivo?
@@ -119,7 +123,7 @@ export function FreeResults(props: {
               <RotateIcon size={18} /> Jugar de nuevo
             </Button>
             <Button class="push w-full py-2.5 text-sm" ref={clicky()} onClick={() => props.onShare()}>
-              <ShareIcon size={16} /> Compartir
+              <ShareIcon size={16} class="text-accent" /> Compartir mi mesa
             </Button>
           </div>
         </div>

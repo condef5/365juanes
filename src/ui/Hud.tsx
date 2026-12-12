@@ -23,7 +23,7 @@ import { Piece } from './Piece';
 function Stat(props: { label: string; children: JSX.Element; hot?: boolean; class?: string }) {
   return (
     <div
-      class={['combo-meter flex flex-col justify-center gap-1 rounded-lg bg-surface px-3 py-1.5', props.class]}
+      class={['combo-meter stat-card flex flex-col justify-center gap-1 rounded-xl px-3 py-1.5', props.class]}
       data-hot={props.hot ? '' : undefined}
     >
       <span class="text-xs font-medium uppercase leading-none tracking-wide text-muted">{props.label}</span>
@@ -187,8 +187,8 @@ export function Hud(props: { game: DailyGame; hintNextWindow?: boolean }) {
       <Show when={showNextWindowHint(left(), props.hintNextWindow ?? previewHintNextWindow())}>
         <p class="attempts-next-hint">{nextAttemptsAtCopy()}</p>
       </Show>
-      {/* The finished overlay already shows this countdown; keep the banner only when it would otherwise disappear. */}
-      <Show when={left() === 0 && !(game.finished() && !game.summary().dayOver)}>
+      {/* Once the attempt ends, the wait card under the mesa owns the countdown. */}
+      <Show when={left() === 0 && !game.finished()}>
         <AttemptsCountdown kind={game.summary().countdownKind} reloadWhen={!playing()} capitalize />
       </Show>
     </div>
